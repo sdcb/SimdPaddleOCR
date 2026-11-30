@@ -22,6 +22,9 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         Span<float> Input { get; }
         ReadOnlySpan<float> Output { get; }
         int[] OutputShape { get; }
+        int OutputCount { get; }
+        ReadOnlySpan<float> GetOutput(int index);
+        int[] GetOutputShape(int index);
         /// <summary>False when the session's borrowed buffers were regrown (recreate it).</summary>
         bool Current { get; }
         void Run();
@@ -34,6 +37,9 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         public Span<float> Input => s.Input;
         public ReadOnlySpan<float> Output => s.Output;
         public int[] OutputShape => s.OutputShape;
+        public int OutputCount => s.OutputCount;
+        public ReadOnlySpan<float> GetOutput(int index) => s.GetOutput(index);
+        public int[] GetOutputShape(int index) => s.GetOutputShape(index);
         public bool Current => !s.IsStale;
         public void Run() => s.Run();
         public void Submit() => s.Submit();
@@ -47,6 +53,9 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         public Span<float> Input => throw new NotSupportedException();
         public ReadOnlySpan<float> Output => output.AsSpan(0, length);
         public int[] OutputShape => shape;
+        public int OutputCount => 1;   // split batches are only taken for single-output graphs
+        public ReadOnlySpan<float> GetOutput(int index) => index == 0 ? Output : throw new ArgumentOutOfRangeException(nameof(index));
+        public int[] GetOutputShape(int index) => index == 0 ? shape : throw new ArgumentOutOfRangeException(nameof(index));
         public bool Current => true;
         public void Run() { }
         public void Submit() { }
@@ -59,6 +68,9 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         public Span<float> Input => s.Input;
         public ReadOnlySpan<float> Output => s.Output;
         public int[] OutputShape => s.OutputShape;
+        public int OutputCount => s.OutputCount;
+        public ReadOnlySpan<float> GetOutput(int index) => s.GetOutput(index);
+        public int[] GetOutputShape(int index) => s.GetOutputShape(index);
         public bool Current => true;
         public void Run() => s.Run();
         public void Submit() => s.Run();
@@ -144,6 +156,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     public void Reshape(ReadOnlySpan<int> inputShape)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(GpuOcrSession));
+        _lastFull = null;
         if (_cpu is not null)
         {
             _cpu.Reshape(inputShape);
@@ -160,11 +173,35 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         Warm([_shape], PlanForCtcProjection && _compiled.Ctc is not null ? Kind.Ctc : Kind.Full);
     }
 
+    private IExec? _lastFull;   // the exec the last RunInternal ran (its other outputs)
+
     public ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input)
     {
         if (_cpu is not null) return _cpu.RunInternal(input);
-        try { return Run(Kind.Full, input).Output; }
+        try { return (_lastFull = Run(Kind.Full, input)).Output; }
         catch (Exception ex) { return Fallback(ex).RunInternal(input); }
+    }
+
+    public int OutputCount
+    {
+        get
+        {
+            if (_cpu is not null) return _cpu.OutputCount;
+            try { return Exec(Kind.Full).OutputCount; }
+            catch (Exception ex) { return Fallback(ex).OutputCount; }
+        }
+    }
+
+    public ReadOnlySpan<float> GetOutput(int index) =>
+        _cpu is not null ? _cpu.GetOutput(index)
+        : _lastFull is { } e ? e.GetOutput(index)
+        : throw new InvalidOperationException("Run the session first.");
+
+    public TensorShape GetOutputShape(int index)
+    {
+        if (_cpu is not null) return _cpu.GetOutputShape(index);
+        try { return new(Exec(Kind.Full).GetOutputShape(index)); }
+        catch (Exception ex) { return Fallback(ex).GetOutputShape(index); }
     }
 
     public bool TryRunUntilCtcProjection(ReadOnlySpan<float> input, out CtcProjectionOperands operands)
@@ -486,7 +523,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     private IExec Run(Kind kind, ReadOnlySpan<float> input)
     {
         if (input.Length != _volume) throw new ArgumentException("Input buffer size mismatch.", nameof(input));
-        if (_metal && _shape.Length == 4 && _shape[0] > 1) return RunMetalSplit(kind, input);
+        if (_metal && _shape.Length == 4 && _shape[0] > 1 && _compiled.Model.Onnx.Graph.Outputs.Count == 1) return RunMetalSplit(kind, input);
         IExec e = Exec(kind);
         input.CopyTo(e.Input);
         long t0 = EngineProfiler.Enabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;

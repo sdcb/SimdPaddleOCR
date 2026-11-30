@@ -23,6 +23,13 @@ internal interface IOcrSession : IDisposable
 
     void Reshape(ReadOnlySpan<int> inputShape);
     ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input);
+    /// <summary>Number of graph outputs (layout / table models have several; OCR models one).</summary>
+    int OutputCount { get; }
+    /// <summary>Graph output <paramref name="index"/> of the last <see cref="RunInternal"/> (0 is what it returned);
+    /// valid until the next run or reshape.</summary>
+    ReadOnlySpan<float> GetOutput(int index);
+    /// <summary>Logical shape of graph output <paramref name="index"/> for the current input shape.</summary>
+    TensorShape GetOutputShape(int index);
     /// <summary>
     /// Runs the graph up to the CTC vocab projection and exposes the operands
     /// for a fused MatMul+ArgMax. Returns false when the graph does not end in

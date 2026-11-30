@@ -66,6 +66,12 @@ internal sealed class CpuOcrSession : IOcrSession
 
     public ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input) => Run(Kind.Full, input);
 
+    public int OutputCount => _session.OutputCount(Variant(Kind.Full));
+
+    public ReadOnlySpan<float> GetOutput(int index) => _session.GetOutput(index, Variant(Kind.Full));
+
+    public TensorShape GetOutputShape(int index) => new(_session.GetOutputShape(index, Variant(Kind.Full)));
+
     public bool TryRunUntilCtcProjection(ReadOnlySpan<float> input, out CtcProjectionOperands operands)
     {
         operands = default;

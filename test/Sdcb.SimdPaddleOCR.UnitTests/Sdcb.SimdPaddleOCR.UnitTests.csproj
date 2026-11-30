@@ -38,6 +38,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Fixtures/FusedCtcScore.onnx.gz" />
     <EmbeddedResource Include="Fixtures/DocOrientationTiny*.onnx.gz" LogicalName="Fixtures.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Fixtures/MultiOutput.onnx.gz" LogicalName="Fixtures.MultiOutput.onnx.gz" />
     <EmbeddedResource Include="Assets/Orientation/preprocess.json" LogicalName="Assets.Orientation.preprocess.json" />
     <!-- 3.0 model test images and PaddleX goldens (build/create-v3-goldens.py) -->
     <None Include="../assets/v3/**/*" LinkBase="assets/v3" CopyToOutputDirectory="PreserveNewest" />
