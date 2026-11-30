@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Sdcb.SimdCodecs;
 using Sdcb.SimdCodecs.Abstractions;
+using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
 using Sdcb.SimdPaddleOCR.Models.SealDetection;
 using Sdcb.SimdPaddleOCR.Models.TableClassification;
 
@@ -13,14 +14,14 @@ namespace Sdcb.SimdPaddleOCR.Tests;
 /// 3.0 model smoke and benchmark on the real model packages, checked against the PaddleX goldens in
 /// <c>test/assets/v3/goldens</c> (see <c>build/create-v3-goldens.py</c>):
 /// <code>
-/// --v3 tablecls|rec-v5|seal|all [--engine sharp|cpu|vulkan|metal|auto] [--assets test/assets/v3] [--out json]
-/// --benchmark-v3 tablecls|rec-v5|seal [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
+/// --v3 tablecls|rec-v5|seal|unwarp|all [--engine sharp|cpu|vulkan|metal|auto] [--assets test/assets/v3] [--out json]
+/// --benchmark-v3 tablecls|rec-v5|seal|unwarp [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
 /// </code>
 /// The smoke exits 1 when a semantic result differs from PaddleX (labels, recognized text, seal outlines).
 /// </summary>
 internal static class V3Smoke
 {
-    private static readonly string[] Names = ["tablecls", "rec-v5", "seal"];
+    private static readonly string[] Names = ["tablecls", "rec-v5", "seal", "unwarp"];
 
     private static readonly JsonSerializerOptions JsonOut = new()
     {
@@ -71,8 +72,8 @@ internal static class V3Smoke
             }
         }
         string usage = benchmark
-            ? "usage: --benchmark-v3 tablecls|rec-v5|seal [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
-            : "usage: --v3 tablecls|rec-v5|seal|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
+            ? "usage: --benchmark-v3 tablecls|rec-v5|seal|unwarp [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
+            : "usage: --v3 tablecls|rec-v5|seal|unwarp|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
         if (name is null || !(Names.Contains(name) || (!benchmark && name == "all"))) throw new ArgumentException(usage);
         if (count < 1 || warmup < 0) throw new ArgumentException(usage);
         OcrBackend backend = engine switch
@@ -96,6 +97,7 @@ internal static class V3Smoke
                 "tablecls" => TableCls(o),
                 "rec-v5" => RecV5(o),
                 "seal" => Seal(o),
+                "unwarp" => Unwarp(o),
                 _ => throw new InvalidOperationException(),
             };
             failures += failed;
@@ -250,6 +252,48 @@ internal static class V3Smoke
         return (failed, rows);
     }
 
+    // ------------------------------------------------------------------ document unwarping
+    private static (int, object) Unwarp(Options o)
+    {
+        JsonElement g = Golden(o, "unwarp.json");
+        string image = g.GetProperty("image").GetString()!;
+        (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, image));
+        (byte[] quarter, int qw, int qh) = LoadBgr(Path.Combine(o.Assets, "goldens", g.GetProperty("quarterFile").GetString()!));
+        long t0 = Stopwatch.GetTimestamp();
+        using var unwarper = new PaddleOcrDocumentUnwarper(DocumentUnwarpingModel.OpenRead(), new PaddleOcrDocumentUnwarperOptions { Backend = o.Backend });
+        double loadMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        long t1 = Stopwatch.GetTimestamp();
+        byte[] flat = unwarper.Unwarp(px, w, h);
+        double ms = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+
+        // PaddleX's output thumbnailed like the golden (cv2.INTER_AREA at 1/4: 4x4 box means)
+        if (qw != w / 4 || qh != h / 4) throw new InvalidDataException("golden thumbnail size mismatch");
+        double se = 0;
+        double[] means = new double[3];
+        for (int y = 0; y < qh; y++)
+            for (int x = 0; x < qw; x++)
+                for (int c = 0; c < 3; c++)
+                {
+                    int sum = 0;
+                    for (int dy = 0; dy < 4; dy++)
+                        for (int dx = 0; dx < 4; dx++)
+                            sum += flat[((y * 4 + dy) * w + x * 4 + dx) * 3 + c];
+                    double d = sum / 16.0 - quarter[(y * qw + x) * 3 + c];
+                    se += d * d;
+                }
+        for (int i = 0; i < w * h; i++)
+            for (int c = 0; c < 3; c++) means[c] += flat[i * 3 + c];
+        for (int c = 0; c < 3; c++) means[c] /= (double)w * h;
+        double mse = se / (qw * qh * 3);
+        double psnr = mse == 0 ? 99 : 10 * Math.Log10(255 * 255 / mse);
+        // CPU / fp32 GPU match PaddleX to a few grey levels at most (JPEG decode differences); 30 dB still
+        // fails a wrongly sampled grid, a flipped channel order or a shifted image
+        bool ok = psnr >= 30;
+        Console.WriteLine($"[v3 {o.Engine}] unwarp {image} {w}x{h}: PSNR {psnr:F1} dB vs PaddleX (1/4 thumbnail), " +
+            $"means B {means[0]:F1} G {means[1]:F1} R {means[2]:F1}, {ms:F1} ms (load {loadMs:F0} ms) {(ok ? "OK" : "WRONG")}");
+        return (ok ? 0 : 1, new[] { new { image, psnr, ms } });
+    }
+
     /// <summary>IoU of two polygons rasterized on the image grid (even-odd fill at pixel centers).</summary>
     internal static double MaskIou(ReadOnlySpan<Vector2> a, ReadOnlySpan<Vector2> b, int width, int height)
     {
@@ -338,6 +382,16 @@ internal static class V3Smoke
                 work = () => det.Detect(px, w, h);
                 owned = [det];
                 what = $"seal.png {w}x{h} (detection only)";
+                break;
+            }
+            case "unwarp":
+            {
+                (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "unwarp.jpg"));
+                var u = new PaddleOcrDocumentUnwarper(DocumentUnwarpingModel.OpenRead(), new PaddleOcrDocumentUnwarperOptions { Backend = o.Backend });
+                byte[] dst = new byte[px.Length];
+                work = () => u.Unwarp(px, w, h, 0, ImagePixelFormat.Bgr24, dst);
+                owned = [u];
+                what = $"unwarp.jpg {w}x{h}";
                 break;
             }
             default: throw new ArgumentException(name);

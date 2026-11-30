@@ -54,3 +54,19 @@ public enum PaddleOcrBidiMode
     /// </summary>
     VisualToLogical = 2,
 }
+
+/// <summary>Options for <see cref="PaddleOcrDocumentUnwarper"/>.</summary>
+public sealed class PaddleOcrDocumentUnwarperOptions
+{
+    /// <summary>Compute backend. Default <see cref="OcrBackend.Auto"/>.</summary>
+    public OcrBackend Backend { get; init; } = OcrBackend.Auto;
+    /// <summary>CPU operator threads; 0 (default) uses up to 4 logical processors, otherwise 1 to 16.</summary>
+    public int IntraOpThreads { get; init; }
+    /// <summary>
+    /// Largest accepted image. UVDoc runs on the full-resolution image (its output has the input's size),
+    /// so memory grows with the pixel count; the default is 16 megapixels.
+    /// </summary>
+    public long MaxImagePixels { get; init; } = 16_000_000;
+    /// <summary>Upper bound on pooled reusable sessions (default <see cref="Environment.ProcessorCount"/>).</summary>
+    public int MaxPooledSessions { get; init; } = Environment.ProcessorCount;
+}

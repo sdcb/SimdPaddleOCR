@@ -113,6 +113,42 @@ public class V3EntryPointTests
         Assert.Throws<ArgumentOutOfRangeException>(() => detector.Detect([], 0, 1));
     }
 
+    // ------------------------------------------------------------------ document unwarping
+    [Theory]
+    [InlineData(ImagePixelFormat.Bgr24)]
+    [InlineData(ImagePixelFormat.Rgba32)]
+    public void Unwarper_WritesTheModelImageInTheSourceFormat(ImagePixelFormat format)
+    {
+        const int width = 7, height = 5;
+        int bpp = ImagePixels.BytesPerPixel(format), stride = width * bpp + 3;
+        byte[] source = new byte[stride * height];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int o = y * stride + x * bpp;
+                source[o] = (byte)(10 * x); source[o + 1] = (byte)(20 * y); source[o + 2] = 200;
+                if (bpp == 4) source[o + 3] = 17;
+            }
+        using Stream onnx = Fixture("UnwarpTiny");
+        using var unwarper = new PaddleOcrDocumentUnwarper(onnx, new() { Backend = OcrBackend.Cpu });
+        byte[] flat = unwarper.Unwarp(source, width, height, stride, format);
+        Assert.Equal(width * height * bpp, flat.Length);
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int s = y * stride + x * bpp, d = (y * width + x) * bpp;
+                for (int c = 0; c < 3; c++)
+                    Assert.InRange(flat[d + c], 254 - source[s + c], 255 - source[s + c]); // (1 - v/255) * 255, truncated
+                if (bpp == 4) Assert.Equal(255, flat[d + 3]);
+            }
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            using Stream again = Fixture("UnwarpTiny");
+            using var small = new PaddleOcrDocumentUnwarper(again, new() { Backend = OcrBackend.Cpu, MaxImagePixels = 10 });
+            small.Unwarp(source, width, height, stride, format);
+        });
+    }
+
     // ------------------------------------------------------------------ right-to-left recognition
     [Theory]
     [InlineData(PaddleOcrBidiMode.Auto, true)]

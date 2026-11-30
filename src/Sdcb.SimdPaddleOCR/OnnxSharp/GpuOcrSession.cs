@@ -607,6 +607,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     {
         // vec4 maxpool / depthwise on every device, as the pre-engine OCR backend ran them
         Vec4Eltwise = true,
+        ExactStorage = _compiled.ExactStorage,
         OutputName = kind switch
         {
             Kind.Ctc => _compiled.ResolveHead(shape)?.ActivationName,
@@ -644,6 +645,9 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         if (_cpu is null)
         {
             Console.Error.WriteLine($"SimdPaddleOCR: {(_metal ? "Metal" : "Vulkan")} failed ({ex.GetType().Name}: {ex.Message}), falling back to CPU");
+            // SIMD_OCR_FALLBACK_TRACE=1: where the GPU path failed (CI diagnostics)
+            if (Environment.GetEnvironmentVariable("SIMD_OCR_FALLBACK_TRACE") == "1")
+                Console.Error.WriteLine(ex.ToString());
             var cpu = new CpuOcrSession(_compiled) { PlanForCtcProjection = PlanForCtcProjection, IntraOpThreads = _threads };
             if (_shape.Length != 0)
             {

@@ -22,10 +22,13 @@ internal sealed class CompiledModel : IDisposable
 
     /// <param name="releaseInput">the caller writes a fresh input before every run and reads only the
     /// output (the detector): the CPU arena may reuse the input buffer after its last read.</param>
-    internal CompiledModel(Model model, int intraOpThreads, bool releaseInput = false)
+    /// <param name="exactStorage">GPU plans keep fp32 activations (models whose activations lose too much in
+    /// fp16, e.g. seal detection); CPU plans are unaffected.</param>
+    internal CompiledModel(Model model, int intraOpThreads, bool releaseInput = false, bool exactStorage = false)
     {
         Model = model ?? throw new ArgumentNullException(nameof(model));
         IntraOpThreads = MathCompat.Clamp(intraOpThreads, 1, 16);
+        ExactStorage = exactStorage;
         Full = new CpuModel(model.Onnx, releaseInput ? Options with { ReleaseInputs = true } : Options);
     }
 
@@ -38,6 +41,8 @@ internal sealed class CompiledModel : IDisposable
     }
 
     internal Model Model { get; }
+    /// <summary>GPU sessions compile with fp32 activation storage (<see cref="CompileOptions.ExactStorage"/>).</summary>
+    internal bool ExactStorage { get; }
     internal int IntraOpThreads { get; }
     internal int[]? DefaultInputShape { get; }
     internal CpuModel Full { get; }

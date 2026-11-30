@@ -104,8 +104,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "doc-ori smoke failed: $LASTEXITCODE" }
 
           # 3.0 models against the PaddleX goldens in test/assets/v3: table classification, the 11
-          # PP-OCRv5 language recognizers, seal detection + straightening + recognition
-          # (layout / table structure / unwarping join once the engine runs them)
+          # PP-OCRv5 language recognizers, seal detection + straightening + recognition, UVDoc unwarping
+          # (layout analysis and table structure join once the engine runs them)
           & $exe --v3 all --engine sharp --out '${{ matrix.name }}-v3.json'
           if ($LASTEXITCODE -ne 0) { throw "v3 smoke failed: $LASTEXITCODE" }
       - name: Metal smoke (osx-arm64)
@@ -155,7 +155,8 @@ jobs:
           # 3.0 models on Metal (Apple M1): each must engage Metal without a CPU fallback, pass the same
           # PaddleX checks as the CPU run, and give the same labels / texts as CPU
           $cpuV3 = (Get-Content 'osx-arm64-v3.json' -Raw | ConvertFrom-Json).results
-          foreach ($name in @('tablecls', 'rec-v5', 'seal')) {
+          $env:SIMD_OCR_FALLBACK_TRACE = '1'
+          foreach ($name in @('tablecls', 'rec-v5', 'seal', 'unwarp')) {
             & $exe --v3 $name --engine metal --out "osx-arm64-metal-v3-$name.json" 2> "metal-v3-$name-stderr.txt"
             $code = $LASTEXITCODE
             Get-Content "metal-v3-$name-stderr.txt"
@@ -172,7 +173,8 @@ jobs:
             for ($i = 0; $i -lt $cpuRows.Count; $i++) {
               $c = $cpuRows[$i]; $m = $mtlRows[$i]
               if ($name -eq 'tablecls' -and $c.label -ne $m.label) { throw "metal tablecls differs on $($c.image): $($m.label) vs $($c.label)" }
-              if ($name -ne 'tablecls' -and $c.text -cne $m.text) { throw "metal v3 $name text differs: '$($m.text)' vs '$($c.text)'" }
+              if ($name -in @('rec-v5', 'seal') -and $c.text -cne $m.text) { throw "metal v3 $name text differs: '$($m.text)' vs '$($c.text)'" }
+              if ($name -eq 'unwarp' -and [math]::Abs($c.psnr - $m.psnr) -gt 3) { throw "metal unwarp PSNR $($m.psnr) vs $($c.psnr) on CPU" }
             }
             Write-Output "metal v3 $name OK: $($mtlRows.Count) results identical to CPU"
           }

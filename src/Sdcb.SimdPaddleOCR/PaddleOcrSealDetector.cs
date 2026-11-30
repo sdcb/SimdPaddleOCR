@@ -50,10 +50,9 @@ public sealed class PaddleOcrSealDetector : IDisposable
                 !(_options.Threshold is > 0 and < 1) || !(_options.BoxThreshold is >= 0 and <= 1) || !(_options.UnclipRatio >= 0))
                 throw new ArgumentOutOfRangeException(nameof(options));
             _threads = _options.IntraOpThreads == 0 ? Math.Min(Environment.ProcessorCount, 4) : _options.IntraOpThreads;
-            // TODO(fp32): the seal model's neck reaches activations in the thousands; fp16 GPU storage
-            // (Vulkan fp16 / Metal) moves the probability map by up to ~0.5 at a few border pixels.
-            // Request fp32 storage here once SimdOnnx exposes a per-model switch.
-            _compiled = new CompiledModel(model, _threads, releaseInput: true);
+            // the seal model's neck reaches activations in the thousands: fp16 GPU storage moved the
+            // probability map by up to ~0.5 at border pixels, so GPU plans keep fp32 activations
+            _compiled = new CompiledModel(model, _threads, releaseInput: true, exactStorage: true);
             _pool = new OcrSessionPool(_compiled, _options.Backend, _options.MaxPooledSessions);
         }
         catch
