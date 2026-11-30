@@ -70,6 +70,57 @@ public class V3EntryPointTests
         });
     }
 
+    // ------------------------------------------------------------------ layout analysis
+    private static PaddleOcrLayoutDetector Layout(PaddleOcrLayoutDetectorOptions? options = null)
+    {
+        using Stream onnx = Fixture("LayoutTiny");
+        return new PaddleOcrLayoutDetector(onnx, options ?? new() { Backend = OcrBackend.Cpu });
+    }
+
+    [Fact]
+    public void LayoutDetector_ReadsThreeInputsAndThreeOutputs()
+    {
+        using var detector = Layout();
+        Assert.Equal(25, detector.Labels.Count);
+        // 64 x 40 page: the tiny model's detections are in source pixels already (scale_factor 1)
+        PaddleOcrLayoutRegion[] regions = detector.Detect(Solid(64, 40, 0, 0, 255), 64, 40);
+        Assert.Equal(2, regions.Length);
+        PaddleOcrLayoutRegion text = regions[0], table = regions[1];
+        Assert.Equal("text", text.Label);
+        Assert.Equal(22, text.ClassId);
+        Assert.Equal(1, text.Order);
+        Assert.Equal((2, 4, 20, 30), (text.X1, text.Y1, text.X2, text.Y2));
+        Assert.Equal(4, text.Polygon.Length);
+        Assert.Equal("table", table.Label);
+        Assert.Null(table.Order);
+        Assert.Equal((40, 4, 60, 24), (table.X1, table.Y1, table.X2, table.Y2));
+    }
+
+    [Fact]
+    public void LayoutDetector_RejectsAndValidates()
+    {
+        using (Stream sealOnnx = Fixture("SealTiny"))
+            Assert.Throws<ArgumentException>(() => new PaddleOcrLayoutDetector(sealOnnx, new() { Backend = OcrBackend.Cpu }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Layout(new() { Backend = OcrBackend.Cpu, IntraOpThreads = 17 }));
+        using var detector = Layout();
+        Assert.Throws<ArgumentOutOfRangeException>(() => detector.Detect([], 0, 1));
+        using var small = Layout(new() { Backend = OcrBackend.Cpu, MaxImagePixels = 100 });
+        Assert.Throws<InvalidOperationException>(() => small.Detect(new byte[11 * 10 * 3], 11, 10));
+    }
+
+    [Fact]
+    public void LayoutDetector_ConcurrentCalls()
+    {
+        using var detector = Layout(new() { Backend = OcrBackend.Cpu, IntraOpThreads = 1, MaxPooledSessions = 2 });
+        byte[] page = Solid(48, 32, 255, 255, 255);
+        Parallel.For(0, 8, _ =>
+        {
+            PaddleOcrLayoutRegion[] regions = detector.Detect(page, 48, 32);
+            Assert.Equal(2, regions.Length);
+            Assert.Equal(1, regions[0].Order);
+        });
+    }
+
     // ------------------------------------------------------------------ seal detection
     private static PaddleOcrSealDetector Seal(PaddleOcrSealDetectorOptions? options = null)
     {

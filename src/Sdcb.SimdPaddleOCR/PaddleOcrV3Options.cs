@@ -55,6 +55,22 @@ public enum PaddleOcrBidiMode
     VisualToLogical = 2,
 }
 
+/// <summary>Options for <see cref="PaddleOcrLayoutDetector"/>. Defaults follow PaddleX's PP-DocLayoutV3 config.</summary>
+public sealed class PaddleOcrLayoutDetectorOptions
+{
+    /// <summary>Compute backend. Default <see cref="OcrBackend.Auto"/>.</summary>
+    public OcrBackend Backend { get; init; } = OcrBackend.Auto;
+    /// <summary>CPU operator threads; 0 (default) uses up to 4 logical processors, otherwise 1 to 16.</summary>
+    public int IntraOpThreads { get; init; }
+    public long MaxImagePixels { get; init; } = 40_000_000;
+    /// <summary>Upper bound on pooled reusable sessions (default <see cref="Environment.ProcessorCount"/>).</summary>
+    public int MaxPooledSessions { get; init; } = Environment.ProcessorCount;
+    /// <summary>Boxes scoring at or below this are dropped, as PaddleX's <c>layout_threshold</c> (0.5).</summary>
+    public float ScoreThreshold { get; init; } = 0.5f;
+    /// <summary>Class names in class-id order; null uses the model's own 25 PaddleX labels.</summary>
+    public IReadOnlyList<string>? Labels { get; init; }
+}
+
 /// <summary>Options for <see cref="PaddleOcrDocumentUnwarper"/>.</summary>
 public sealed class PaddleOcrDocumentUnwarperOptions
 {

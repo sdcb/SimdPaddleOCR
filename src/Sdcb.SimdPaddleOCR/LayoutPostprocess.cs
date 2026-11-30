@@ -7,6 +7,36 @@ namespace Sdcb.SimdPaddleOCR;
 internal delegate ReadOnlySpan<float> LayoutMaskSource(int index);
 
 /// <summary>
+/// The model's masks, either one dense <c>[N, S, S]</c> buffer (the detector reads the plan's output
+/// directly) or a per-index source (the unit tests replay a golden by row).
+/// </summary>
+internal readonly ref struct LayoutMasks
+{
+    private readonly LayoutMaskSource? _perIndex;
+    private readonly ReadOnlySpan<float> _dense;
+    private readonly int _area;
+
+    public LayoutMasks(LayoutMaskSource source)
+    {
+        _perIndex = source;
+        _dense = default;
+        _area = 0;
+    }
+
+    public LayoutMasks(ReadOnlySpan<float> dense, int area)
+    {
+        _perIndex = null;
+        _dense = dense;
+        _area = area;
+    }
+
+    public bool IsEmpty => _perIndex is null && _dense.Length == 0;
+
+    public ReadOnlySpan<float> Get(int index) =>
+        _perIndex is not null ? _perIndex(index) : _dense.Slice(index * _area, _area);
+}
+
+/// <summary>
 /// PaddleX 3.7 <c>LayoutAnalysisProcess</c> for PP-DocLayoutV3 with the module defaults
 /// (<c>layout_shape_mode="auto"</c>, <c>filter_overlap_boxes=True</c>, no NMS / unclip / merge).
 /// Input rows are <c>[class, score, x1, y1, x2, y2, order]</c> in source pixels.
@@ -42,7 +72,20 @@ internal static class LayoutPostprocess
 
     public static PaddleOcrLayoutRegion[] Run(ReadOnlySpan<float> boxes, int rows, LayoutMaskSource? masks,
         int maskWidth, int maskHeight, int imageWidth, int imageHeight, IReadOnlyList<string> labels,
-        Func<int, float> threshold, int scaleWidth = 800, int scaleHeight = 800)
+        Func<int, float> threshold, int scaleWidth = 800, int scaleHeight = 800) =>
+        Run(boxes, rows, masks is null ? default : new LayoutMasks(masks), maskWidth, maskHeight,
+            imageWidth, imageHeight, labels, threshold, scaleWidth, scaleHeight);
+
+    /// <summary>Same, with the masks as one dense <c>[N, S, S]</c> buffer (row <c>i</c> at <c>i * maskArea</c>).</summary>
+    public static PaddleOcrLayoutRegion[] Run(ReadOnlySpan<float> boxes, int rows, ReadOnlySpan<float> masks,
+        int maskArea, int maskWidth, int maskHeight, int imageWidth, int imageHeight, IReadOnlyList<string> labels,
+        Func<int, float> threshold, int scaleWidth = 800, int scaleHeight = 800) =>
+        Run(boxes, rows, new LayoutMasks(masks, maskArea), maskWidth, maskHeight,
+            imageWidth, imageHeight, labels, threshold, scaleWidth, scaleHeight);
+
+    private static PaddleOcrLayoutRegion[] Run(ReadOnlySpan<float> boxes, int rows, LayoutMasks masks,
+        int maskWidth, int maskHeight, int imageWidth, int imageHeight, IReadOnlyList<string> labels,
+        Func<int, float> threshold, int scaleWidth, int scaleHeight)
     {
         if (boxes.Length < rows * 7) throw new ArgumentException("Expected [N, 7] detections.", nameof(boxes));
         // boxes[:, 2:6] = np.round(...); score > threshold and class > -1
@@ -85,7 +128,7 @@ internal static class LayoutPostprocess
         // reading order (7th column), stable
         dets = dets.OrderBy(d => d.Order).ToList();
 
-        if (masks is not null)
+        if (!masks.IsEmpty)
             ExtractPolygons(dets, masks, maskWidth, maskHeight, (double)scaleWidth / imageWidth, (double)scaleHeight / imageHeight);
 
         // restructured_boxes: clip to the image, drop empty boxes, order = position + 1
@@ -100,7 +143,7 @@ internal static class LayoutPostprocess
             structured.Add(d);
         }
 
-        List<Det> filtered = FilterBoxes(structured, polygons: masks is not null);
+        List<Det> filtered = FilterBoxes(structured, polygons: !masks.IsEmpty);
 
         PaddleOcrLayoutRegion[] result = new PaddleOcrLayoutRegion[filtered.Count];
         int order = 1;
@@ -135,7 +178,7 @@ internal static class LayoutPostprocess
     }
 
     // extract_polygon_points_by_masks + _normalize_layout_polygon("auto")
-    private static void ExtractPolygons(List<Det> dets, LayoutMaskSource masks, int maskWidth, int maskHeight,
+    private static void ExtractPolygons(List<Det> dets, LayoutMasks masks, int maskWidth, int maskHeight,
         double scaleRatioW, double scaleRatioH)
     {
         double scaleW = scaleRatioW / 4, scaleH = scaleRatioH / 4;
@@ -156,7 +199,7 @@ internal static class LayoutPostprocess
                 int ys0 = MathCompat.Clamp((int)Math.Round(yMin * scaleH, MidpointRounding.ToEven), 0, maskHeight);
                 int ys1 = MathCompat.Clamp((int)Math.Round(yMax * scaleH, MidpointRounding.ToEven), 0, maskHeight);
                 int cw = xs1 - xs0, ch = ys1 - ys0;
-                ReadOnlySpan<float> mask = masks(d.Index);
+                ReadOnlySpan<float> mask = masks.Get(d.Index);
                 bool any = false;
                 if (cw > 0 && ch > 0)
                 {

@@ -105,8 +105,8 @@ jobs:
 
           # 3.0 models against the PaddleX goldens in test/assets/v3: table classification, the 11
           # PP-OCRv5 language recognizers, seal detection + straightening + recognition, UVDoc unwarping
-          # (layout analysis and table structure join once the engine runs them)
-          & $exe --v3 all --engine sharp --out '${{ matrix.name }}-v3.json'
+          # (layout analysis runs in smoke-v3-layout and on osx-arm64: 125 MB, > 3 GB working set, no x86)
+          & $exe --v3 tablecls,rec-v5,seal,unwarp --engine sharp --out '${{ matrix.name }}-v3.json'
           if ($LASTEXITCODE -ne 0) { throw "v3 smoke failed: $LASTEXITCODE" }
       - name: Metal smoke (osx-arm64)
         if: matrix.name == 'osx-arm64'
@@ -155,8 +155,12 @@ jobs:
           # 3.0 models on Metal (Apple M1): each must engage Metal without a CPU fallback, pass the same
           # PaddleX checks as the CPU run, and give the same labels / texts as CPU
           $cpuV3 = (Get-Content 'osx-arm64-v3.json' -Raw | ConvertFrom-Json).results
+          # layout analysis (125 MB) on the M1: CPU reference first, Metal below (runtime ints -> fp32)
+          & $exe --v3 layout --engine sharp --out 'osx-arm64-v3-layout.json'
+          if ($LASTEXITCODE -ne 0) { throw "layout CPU smoke failed: $LASTEXITCODE" }
+          $cpuV3 | Add-Member -NotePropertyName layout -NotePropertyValue ((Get-Content 'osx-arm64-v3-layout.json' -Raw | ConvertFrom-Json).results.layout) -Force
           $env:SIMD_OCR_FALLBACK_TRACE = '1'
-          foreach ($name in @('tablecls', 'rec-v5', 'seal', 'unwarp')) {
+          foreach ($name in @('tablecls', 'rec-v5', 'seal', 'unwarp', 'layout')) {
             & $exe --v3 $name --engine metal --out "osx-arm64-metal-v3-$name.json" 2> "metal-v3-$name-stderr.txt"
             $code = $LASTEXITCODE
             Get-Content "metal-v3-$name-stderr.txt"
@@ -175,6 +179,12 @@ jobs:
               if ($name -eq 'tablecls' -and $c.label -ne $m.label) { throw "metal tablecls differs on $($c.image): $($m.label) vs $($c.label)" }
               if ($name -in @('rec-v5', 'seal') -and $c.text -cne $m.text) { throw "metal v3 $name text differs: '$($m.text)' vs '$($c.text)'" }
               if ($name -eq 'unwarp' -and [math]::Abs($c.psnr - $m.psnr) -gt 3) { throw "metal unwarp PSNR $($m.psnr) vs $($c.psnr) on CPU" }
+              if ($name -eq 'layout') {
+                if ($c.label -ne $m.label -or $c.classId -ne $m.classId -or $c.order -ne $m.order) {
+                  throw "metal layout region $i differs: $($m.label)/$($m.classId)/$($m.order) vs $($c.label)/$($c.classId)/$($c.order) on CPU"
+                }
+                if (-not $m.ok) { throw "metal layout region $i failed the PaddleX checks: box IoU $($m.boxIou), polygon IoU $($m.polyIou)" }
+              }
             }
             Write-Output "metal v3 $name OK: $($mtlRows.Count) results identical to CPU"
           }
@@ -221,6 +231,47 @@ jobs:
         with:
           name: smoke-models
           path: model-*-smoke.json
+          if-no-files-found: warn
+
+  # PP-DocLayoutV3 (sdcb/SimdPaddleOCR#43): a 125 MB package with a > 3 GB working set on x64, so it
+  # runs where it fits and the 7-platform matrix stays light
+  smoke-v3-layout:
+    needs: generate
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: win-x64,   os: windows-2025, rid: win-x64 }
+          - { name: linux-x64, os: ubuntu-24.04,  rid: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: true }
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ matrix.rid }}-${{ hashFiles('Directory.Build.props', 'test/Sdcb.SimdPaddleOCR.Tests/*.csproj', 'nuget.config') }}
+          restore-keys: nuget-${{ matrix.rid }}-
+      - name: Layout analysis smoke and benchmark
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build test/Sdcb.SimdPaddleOCR.Tests -c Release -r '${{ matrix.rid }}' --no-self-contained -o artifacts/net10 --nologo
+          if ($LASTEXITCODE -ne 0) { throw "dotnet build failed: $LASTEXITCODE" }
+          $exe = if ($IsWindows) { 'artifacts/net10/Sdcb.SimdPaddleOCR.Tests.exe' } else { 'artifacts/net10/Sdcb.SimdPaddleOCR.Tests' }
+          if (-not $IsWindows) { chmod +x $exe }
+          & $exe --v3 layout --engine sharp --out '${{ matrix.name }}-v3-layout.json'
+          if ($LASTEXITCODE -ne 0) { throw "layout smoke failed: $LASTEXITCODE" }
+          & $exe --benchmark-v3 layout --engine sharp --count 3 --warmup 1 --out '${{ matrix.name }}-bench-layout.json'
+          if ($LASTEXITCODE -ne 0) { throw "layout benchmark failed: $LASTEXITCODE" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-v3-layout-${{ matrix.name }}
+          path: |
+            ${{ matrix.name }}-v3-layout.json
+            ${{ matrix.name }}-bench-layout.json
           if-no-files-found: warn
 
   smoke-win-x64-isa:
@@ -592,7 +643,7 @@ jobs:
           if-no-files-found: warn
 
   report:
-    needs: [smoke-platform, smoke-models, smoke-win-x64-isa, bench-win-x64-simd, bench-win-x64-engines, bench-linux-arm64, bench-osx-arm64]
+    needs: [smoke-platform, smoke-models, smoke-v3-layout, smoke-win-x64-isa, bench-win-x64-simd, bench-win-x64-engines, bench-linux-arm64, bench-osx-arm64]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
     timeout-minutes: 15

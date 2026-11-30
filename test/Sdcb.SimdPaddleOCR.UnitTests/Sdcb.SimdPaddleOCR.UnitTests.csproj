@@ -41,6 +41,7 @@
     <EmbeddedResource Include="Fixtures/MultiOutput.onnx.gz" LogicalName="Fixtures.MultiOutput.onnx.gz" />
     <EmbeddedResource Include="Fixtures/SealTiny.onnx.gz" LogicalName="Fixtures.SealTiny.onnx.gz" />
     <EmbeddedResource Include="Fixtures/UnwarpTiny.onnx.gz" LogicalName="Fixtures.UnwarpTiny.onnx.gz" />
+    <EmbeddedResource Include="Fixtures/LayoutTiny.onnx.gz" LogicalName="Fixtures.LayoutTiny.onnx.gz" />
     <EmbeddedResource Include="Assets/Orientation/preprocess.json" LogicalName="Assets.Orientation.preprocess.json" />
     <!-- 3.0 model test images and PaddleX goldens (build/create-v3-goldens.py) -->
     <None Include="../assets/v3/**/*" LinkBase="assets/v3" CopyToOutputDirectory="PreserveNewest" />

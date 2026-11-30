@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Sdcb.SimdCodecs;
 using Sdcb.SimdCodecs.Abstractions;
+using Sdcb.SimdPaddleOCR.Models.DocLayoutV3;
 using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
 using Sdcb.SimdPaddleOCR.Models.SealDetection;
 using Sdcb.SimdPaddleOCR.Models.TableClassification;
@@ -14,14 +15,14 @@ namespace Sdcb.SimdPaddleOCR.Tests;
 /// 3.0 model smoke and benchmark on the real model packages, checked against the PaddleX goldens in
 /// <c>test/assets/v3/goldens</c> (see <c>build/create-v3-goldens.py</c>):
 /// <code>
-/// --v3 tablecls|rec-v5|seal|unwarp|all [--engine sharp|cpu|vulkan|metal|auto] [--assets test/assets/v3] [--out json]
-/// --benchmark-v3 tablecls|rec-v5|seal|unwarp [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
+/// --v3 tablecls|rec-v5|seal|unwarp|layout|all [--engine sharp|cpu|vulkan|metal|auto] [--assets test/assets/v3] [--out json]
+/// --benchmark-v3 tablecls|rec-v5|seal|unwarp|layout [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
 /// </code>
 /// The smoke exits 1 when a semantic result differs from PaddleX (labels, recognized text, seal outlines).
 /// </summary>
 internal static class V3Smoke
 {
-    private static readonly string[] Names = ["tablecls", "rec-v5", "seal", "unwarp"];
+    private static readonly string[] Names = ["tablecls", "rec-v5", "seal", "unwarp", "layout"];
 
     private static readonly JsonSerializerOptions JsonOut = new()
     {
@@ -72,9 +73,12 @@ internal static class V3Smoke
             }
         }
         string usage = benchmark
-            ? "usage: --benchmark-v3 tablecls|rec-v5|seal|unwarp [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
-            : "usage: --v3 tablecls|rec-v5|seal|unwarp|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
-        if (name is null || !(Names.Contains(name) || (!benchmark && name == "all"))) throw new ArgumentException(usage);
+            ? "usage: --benchmark-v3 tablecls|rec-v5|seal|unwarp|layout [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
+            : "usage: --v3 tablecls|rec-v5|seal|unwarp|layout|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
+        if (name is null || (benchmark && name.Contains(','))) throw new ArgumentException(usage);
+        if (!benchmark)
+            foreach (string n in name.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                if (!(Names.Contains(n) || n == "all")) throw new ArgumentException(usage);
         if (count < 1 || warmup < 0) throw new ArgumentException(usage);
         OcrBackend backend = engine switch
         {
@@ -87,7 +91,10 @@ internal static class V3Smoke
         Options o = new(engine, backend, Path.GetFullPath(assets ?? FindAssets()), outPath, count, warmup);
         if (benchmark) return RunBenchmark(name, o);
 
-        string[] run = name == "all" ? Names : [name];
+        // "all", or a comma-separated subset (CI runs the light models on every platform)
+        string[] run = name == "all" ? Names : name.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string n in run)
+            if (!Names.Contains(n)) throw new ArgumentException($"unknown model: {n}");
         var report = new Dictionary<string, object>();
         int failures = 0;
         foreach (string n in run)
@@ -98,6 +105,7 @@ internal static class V3Smoke
                 "rec-v5" => RecV5(o),
                 "seal" => Seal(o),
                 "unwarp" => Unwarp(o),
+                "layout" => Layout(o),
                 _ => throw new InvalidOperationException(),
             };
             failures += failed;
@@ -347,6 +355,66 @@ internal static class V3Smoke
         return (double)prev[a.Length] / e.Length;
     }
 
+    // ------------------------------------------------------------------ layout analysis
+    private static (int, object) Layout(Options o)
+    {
+        JsonElement g = Golden(o, "layout.json");
+        string image = g.GetProperty("image").GetString()!;
+        int iw = g.GetProperty("imageSize")[0].GetInt32(), ih = g.GetProperty("imageSize")[1].GetInt32();
+        (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, image));
+        long t0 = Stopwatch.GetTimestamp();
+        using var detector = new PaddleOcrLayoutDetector(DocLayoutV3Model.OpenRead(),
+            new PaddleOcrLayoutDetectorOptions { Backend = o.Backend });
+        double loadMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        long t1 = Stopwatch.GetTimestamp();
+        PaddleOcrLayoutRegion[] regions = detector.Detect(px, w, h);
+        double ms = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+
+        JsonElement[] expected = g.GetProperty("regions").EnumerateArray().ToArray();
+        int failed = 0;
+        // fp16 storage on the GPU can flip mask pixels at a region's edge, so outlines are compared by
+        // overlap; classes, boxes and the reading order must agree exactly
+        double iouFloor = o.Backend == OcrBackend.Cpu ? 0.98 : 0.96;
+        string? firstProblem = null;
+        if (w != iw || h != ih) throw new InvalidDataException($"golden is {iw}x{ih}, image decodes to {w}x{h}");
+        if (regions.Length != expected.Length)
+        {
+            failed++;
+            firstProblem = $"{regions.Length} regions, PaddleX {expected.Length}";
+            Console.WriteLine($"[v3 {o.Engine}] layout: {firstProblem} WRONG");
+        }
+        var rows = new List<object>();
+        for (int i = 0; i < Math.Min(regions.Length, expected.Length); i++)
+        {
+            JsonElement e = expected[i];
+            PaddleOcrLayoutRegion a = regions[i];
+            string label = e.GetProperty("label").GetString()!;
+            int classId = e.GetProperty("classId").GetInt32();
+            int? order = e.GetProperty("order").ValueKind == JsonValueKind.Null ? null : e.GetProperty("order").GetInt32();
+            float score = e.GetProperty("score").GetSingle();
+            int[] box = e.GetProperty("box").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            Vector2[] poly = e.GetProperty("polygon").EnumerateArray()
+                .Select(p => new Vector2(p[0].GetSingle(), p[1].GetSingle())).ToArray();
+            double boxIou = MaskIou(
+                [new Vector2(box[0], box[1]), new Vector2(box[2], box[1]), new Vector2(box[2], box[3]), new Vector2(box[0], box[3])],
+                [new Vector2(a.X1, a.Y1), new Vector2(a.X2, a.Y1), new Vector2(a.X2, a.Y2), new Vector2(a.X1, a.Y2)], w, h);
+            double polyIou = MaskIou(poly, a.Polygon, w, h);
+            bool ok = a.Label == label && a.ClassId == classId && a.Order == order && boxIou >= iouFloor && polyIou >= iouFloor;
+            if (!ok)
+            {
+                failed++;
+                firstProblem ??= $"region {i}: {a.Label}/{a.ClassId} order {a.Order} (PaddleX {label}/{classId} order {order}), box IoU {boxIou:F3}, polygon IoU {polyIou:F3}";
+            }
+            rows.Add(new { label = a.Label, classId = a.ClassId, order = a.Order, score = a.Score, boxIou, polyIou, ok });
+        }
+        Console.WriteLine($"[v3 {o.Engine}] layout {image} {w}x{h}: {regions.Length} regions in {ms:F1} ms " +
+            $"(load {loadMs:F0} ms), PaddleX {expected.Length} {(failed == 0 ? "OK" : $"WRONG: {firstProblem}")}");
+        if (rows.Count > 0)
+            Console.WriteLine($"[v3 {o.Engine}] layout first {rows.Count} regions: " +
+                string.Join("; ", rows.Take(6).Select(r => r.ToString())));
+        return (failed, rows);
+    }
+
     // ------------------------------------------------------------------ benchmark
     private static int RunBenchmark(string name, Options o)
     {
@@ -392,6 +460,15 @@ internal static class V3Smoke
                 work = () => u.Unwarp(px, w, h, 0, ImagePixelFormat.Bgr24, dst);
                 owned = [u];
                 what = $"unwarp.jpg {w}x{h}";
+                break;
+            }
+            case "layout":
+            {
+                (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "layout.jpg"));
+                var det = new PaddleOcrLayoutDetector(DocLayoutV3Model.OpenRead(), new PaddleOcrLayoutDetectorOptions { Backend = o.Backend });
+                work = () => det.Detect(px, w, h);
+                owned = [det];
+                what = $"layout.jpg {w}x{h} (PP-DocLayoutV3, 800x800)";
                 break;
             }
             default: throw new ArgumentException(name);

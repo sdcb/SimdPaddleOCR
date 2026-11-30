@@ -23,6 +23,18 @@ internal interface IOcrSession : IDisposable
 
     void Reshape(ReadOnlySpan<int> inputShape);
     ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input);
+    /// <summary>Number of graph inputs (PaddleX layout models also take <c>im_shape</c> / <c>scale_factor</c>).</summary>
+    int InputCount { get; }
+    /// <summary>The writable window of graph input <paramref name="index"/> for the current input shape
+    /// (0 is <see cref="InputData"/>); write it before <see cref="RunInternal"/>.</summary>
+    Span<float> GetInput(int index);
+    /// <summary>Name of graph input <paramref name="index"/>.</summary>
+    string GetInputName(int index);
+    /// <summary>
+    /// Like <see cref="RunInternal(ReadOnlySpan{float})"/>, but <paramref name="input"/> is graph input
+    /// <paramref name="inputIndex"/> rather than the first one (a layout model's image is input 1).
+    /// </summary>
+    ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input, int inputIndex);
     /// <summary>Number of graph outputs (layout / table models have several; OCR models one).</summary>
     int OutputCount { get; }
     /// <summary>Graph output <paramref name="index"/> of the last <see cref="RunInternal"/> (0 is what it returned);

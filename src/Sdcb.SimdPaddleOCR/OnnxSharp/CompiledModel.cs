@@ -1,5 +1,6 @@
 using Sdcb.SimdOnnx.Decoding;
 using Sdcb.SimdOnnx.Engine;
+using Sdcb.SimdOnnx.Onnx;
 
 namespace Sdcb.SimdPaddleOCR.OnnxSharp;
 
@@ -11,7 +12,7 @@ namespace Sdcb.SimdPaddleOCR.OnnxSharp;
 /// </summary>
 internal sealed class CompiledModel : IDisposable
 {
-    internal static readonly CompileOptions Options = CompileOptions.DefaultNhwc
+    internal static readonly CompileOptions DefaultOptions = CompileOptions.DefaultNhwc
         ? new CompileOptions(Nhwc: true, PhysicalIo: true, LogicalOutput: true)
         : new CompileOptions(Nhwc: false);
 
@@ -24,12 +25,32 @@ internal sealed class CompiledModel : IDisposable
     /// output (the detector): the CPU arena may reuse the input buffer after its last read.</param>
     /// <param name="exactStorage">GPU plans keep fp32 activations (models whose activations lose too much in
     /// fp16, e.g. seal detection); CPU plans are unaffected.</param>
-    internal CompiledModel(Model model, int intraOpThreads, bool releaseInput = false, bool exactStorage = false)
+    /// <param name="inputShapes">shapes of the graph inputs after the first (PaddleX layout models take
+    /// <c>im_shape</c> / <c>scale_factor</c> beside the image); each entry may be null for the model's
+    /// static dims.</param>
+    internal CompiledModel(Model model, int intraOpThreads, bool releaseInput = false, bool exactStorage = false,
+        IReadOnlyList<int[]?>? inputShapes = null)
     {
         Model = model ?? throw new ArgumentNullException(nameof(model));
         IntraOpThreads = MathCompat.Clamp(intraOpThreads, 1, 16);
         ExactStorage = exactStorage;
+        Options = inputShapes is null ? DefaultOptions : DefaultOptions with { InputShapes = inputShapes };
         Full = new CpuModel(model.Onnx, releaseInput ? Options with { ReleaseInputs = true } : Options);
+        InputNames = GraphInputNames(model.Onnx);
+    }
+
+    /// <summary>One compile-options record per model: the engine's graph caches compare them by reference.</summary>
+    internal CompileOptions Options { get; }
+
+    /// <summary>Graph inputs in plan order, initializers listed as inputs excluded (the engine skips those).</summary>
+    internal IReadOnlyList<string> InputNames { get; }
+
+    private static string[] GraphInputNames(OnnxModel onnx)
+    {
+        List<string> names = [];
+        foreach (OnnxValueInfoData input in onnx.Graph.Inputs)
+            if (!onnx.Initializers.ContainsKey(input.Name)) names.Add(input.Name);
+        return [.. names];
     }
 
     /// <summary>Compiles <paramref name="inputShape"/> up front (sessions start bound to it).</summary>

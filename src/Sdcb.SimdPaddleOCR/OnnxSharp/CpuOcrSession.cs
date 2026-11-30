@@ -64,7 +64,15 @@ internal sealed class CpuOcrSession : IOcrSession
         Bind(kind);
     }
 
-    public ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input) => Run(Kind.Full, input);
+    public ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input) => Run(Kind.Full, input, 0);
+
+    public ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input, int inputIndex) => Run(Kind.Full, input, inputIndex);
+
+    public int InputCount => _session.InputCount;
+
+    public Span<float> GetInput(int index) => _session.GetInput(index);
+
+    public string GetInputName(int index) => _session.GetInputName(index);
 
     public int OutputCount => _session.OutputCount(Variant(Kind.Full));
 
@@ -76,7 +84,7 @@ internal sealed class CpuOcrSession : IOcrSession
     {
         operands = default;
         if (_compiled.ResolveHead(_shape) is not { } head) return false;
-        ReadOnlySpan<float> output = Run(Kind.Ctc, input);
+        ReadOnlySpan<float> output = Run(Kind.Ctc, input, 0);
         int[] a = _outShapes[(int)Kind.Ctc]!;
         int rows = a[^2], inner = a[^1];
         if (inner != head.Inner) return false;
@@ -89,21 +97,22 @@ internal sealed class CpuOcrSession : IOcrSession
     {
         _compiled.ResolveHead(_shape);
         outputIsLogits = _compiled.Logits is not null;
-        return Run(outputIsLogits ? Kind.Logits : Kind.Full, input);
+        return Run(outputIsLogits ? Kind.Logits : Kind.Full, input, 0);
     }
 
     public void NoteProfile(string operation, long started) =>
         EngineProfiler.Record(operation, System.Diagnostics.Stopwatch.GetTimestamp() - started);
 
-    private ReadOnlySpan<float> Run(Kind kind, ReadOnlySpan<float> input)
+    private ReadOnlySpan<float> Run(Kind kind, ReadOnlySpan<float> input, int inputIndex)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(CpuOcrSession));
-        if (input.Length != _session.Input.Length) throw new ArgumentException("Input buffer size mismatch.", nameof(input));
         // decided before binding: binding may grow the arena (moving the input, which it preserves),
         // after which a caller span over the old InputData points at freed memory
+        Span<float> target = inputIndex == 0 ? _session.Input : _session.GetInput(inputIndex);
+        if (input.Length != target.Length) throw new ArgumentException("Input buffer size mismatch.", nameof(input));
         bool aliased = System.Runtime.CompilerServices.Unsafe.AreSame(
-            ref MemoryMarshal.GetReference(input), ref MemoryMarshal.GetReference(_session.Input));
-        if (!aliased) input.CopyTo(_session.Input);
+            ref MemoryMarshal.GetReference(input), ref MemoryMarshal.GetReference(target));
+        if (!aliased) input.CopyTo(target);
         Bind(kind);
         _session.Threads = _threads;
         return _session.Run(Variant(kind));

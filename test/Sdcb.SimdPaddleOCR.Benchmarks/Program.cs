@@ -8,7 +8,7 @@ if (args[0] == "--plan")
 {
     var m = Model.Load(File.ReadAllBytes(args[1]));
     int[] sh = [1, 3, int.Parse(args[2]), int.Parse(args[3])];
-    var pl = Sdcb.SimdOnnx.Engine.GraphCompiler.Compile(m.Onnx, sh, CompiledModel.Options with { Vec4Eltwise = true, Target = Sdcb.SimdOnnx.Engine.PlanTarget.Metal, Nhwc = true });
+    var pl = Sdcb.SimdOnnx.Engine.GraphCompiler.Compile(m.Onnx, sh, CompiledModel.DefaultOptions with { Vec4Eltwise = true, Target = Sdcb.SimdOnnx.Engine.PlanTarget.Metal, Nhwc = true });
     foreach (var n in pl.Nodes)
         Console.WriteLine($"{n.Op,-16} {n.Name,-28} in=[{string.Join("; ", n.In.Select(v => v < 0 ? "-" : string.Join("x", pl.Values[v].PhysShape) + (pl.Values[v].Floats is null ? "" : "c")))}] out={string.Join("x", pl.Values[n.Out[0]].PhysShape)} {n.P}");
     return;
@@ -23,7 +23,7 @@ if (args[0] == "--planmem")
     for (int k = 0; k < 10; k++)
     {
         int[] sh = [1, 3, 640 + 32 * k, 736];
-        keep.Add(Sdcb.SimdOnnx.Engine.GraphCompiler.Compile(m.Onnx, sh, CompiledModel.Options with { Vec4Eltwise = true, Target = Sdcb.SimdOnnx.Engine.PlanTarget.Metal, Nhwc = true }));
+        keep.Add(Sdcb.SimdOnnx.Engine.GraphCompiler.Compile(m.Onnx, sh, CompiledModel.DefaultOptions with { Vec4Eltwise = true, Target = Sdcb.SimdOnnx.Engine.PlanTarget.Metal, Nhwc = true }));
         Console.WriteLine($"{k}: +{(GC.GetTotalMemory(true) - before) / 1048576.0:F1} MB");
     }
     GC.KeepAlive(keep);
@@ -49,7 +49,7 @@ Report("v2.0.0");
 if (prof) g.DumpProfile(shape);
 #else
 var compiled = new CompiledModel(model, 4);
-var opt = CompiledModel.Options with { Vec4Eltwise = true };
+var opt = CompiledModel.DefaultOptions with { Vec4Eltwise = true };
 using var s = Sdcb.SimdOnnx.Backends.Metal.MetalBackend.Default.NewSession(model.Onnx, shape, opt);
 for (int r = 0; r < reps; r++) { long t0 = Stopwatch.GetTimestamp(); input.CopyTo(s.Input); s.Run(); times.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds); }
 var agg = s.DebugProfile();
