@@ -75,6 +75,12 @@ jobs:
         with: { submodules: true }
       - uses: actions/download-artifact@v8
         with: { name: ocr-dataset, path: dataset }
+      # 3.0 model packages (ProGet preview feed, see nuget.config) are restored once per platform
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ matrix.rid }}-${{ hashFiles('Directory.Build.props', 'test/Sdcb.SimdPaddleOCR.Tests/*.csproj', 'nuget.config') }}
+          restore-keys: nuget-${{ matrix.rid }}-
       - name: Run platform smoke
         shell: pwsh
         run: |
@@ -96,6 +102,12 @@ jobs:
           # real document-orientation model on an upright page turned 0/90/180/270 (correctness only)
           & $exe --doc-ori examples/sample.jpg --engine sharp --out '${{ matrix.name }}-doc-ori.json'
           if ($LASTEXITCODE -ne 0) { throw "doc-ori smoke failed: $LASTEXITCODE" }
+
+          # 3.0 models against the PaddleX goldens in test/assets/v3: table classification, the 11
+          # PP-OCRv5 language recognizers, seal detection + straightening + recognition
+          # (layout / table structure / unwarping join once the engine runs them)
+          & $exe --v3 all --engine sharp --out '${{ matrix.name }}-v3.json'
+          if ($LASTEXITCODE -ne 0) { throw "v3 smoke failed: $LASTEXITCODE" }
       - name: Metal smoke (osx-arm64)
         if: matrix.name == 'osx-arm64'
         shell: pwsh
@@ -139,6 +151,31 @@ jobs:
             }
           }
           Write-Output "metal doc-ori OK: labels identical to CPU, scores within 0.02"
+
+          # 3.0 models on Metal (Apple M1): each must engage Metal without a CPU fallback, pass the same
+          # PaddleX checks as the CPU run, and give the same labels / texts as CPU
+          $cpuV3 = (Get-Content 'osx-arm64-v3.json' -Raw | ConvertFrom-Json).results
+          foreach ($name in @('tablecls', 'rec-v5', 'seal')) {
+            & $exe --v3 $name --engine metal --out "osx-arm64-metal-v3-$name.json" 2> "metal-v3-$name-stderr.txt"
+            $code = $LASTEXITCODE
+            Get-Content "metal-v3-$name-stderr.txt"
+            if ($code -ne 0) { throw "metal v3 $name smoke failed: $code" }
+            if (-not (Select-String -Path "metal-v3-$name-stderr.txt" -Pattern '\[metal\] device:' -Quiet)) {
+              throw "Metal device never engaged — the v3 $name smoke silently ran on CPU"
+            }
+            if (Select-String -Path "metal-v3-$name-stderr.txt" -Pattern 'Metal failed|falling back' -Quiet) {
+              throw "metal v3 $name session fell back to CPU"
+            }
+            $cpuRows = @($cpuV3.$name)
+            $mtlRows = @((Get-Content "osx-arm64-metal-v3-$name.json" -Raw | ConvertFrom-Json).results.$name)
+            if ($cpuRows.Count -ne $mtlRows.Count) { throw "metal v3 $name: $($mtlRows.Count) results vs $($cpuRows.Count) on CPU" }
+            for ($i = 0; $i -lt $cpuRows.Count; $i++) {
+              $c = $cpuRows[$i]; $m = $mtlRows[$i]
+              if ($name -eq 'tablecls' -and $c.label -ne $m.label) { throw "metal tablecls differs on $($c.image): $($m.label) vs $($c.label)" }
+              if ($name -ne 'tablecls' -and $c.text -cne $m.text) { throw "metal v3 $name text differs: '$($m.text)' vs '$($c.text)'" }
+            }
+            Write-Output "metal v3 $name OK: $($mtlRows.Count) results identical to CPU"
+          }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -148,6 +185,8 @@ jobs:
             ${{ matrix.name }}-metal-smoke.json
             ${{ matrix.name }}-doc-ori.json
             ${{ matrix.name }}-metal-doc-ori.json
+            ${{ matrix.name }}-v3.json
+            ${{ matrix.name }}-metal-v3-*.json
           if-no-files-found: warn
 
   smoke-models:

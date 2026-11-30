@@ -1,0 +1,382 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Sdcb.SimdCodecs;
+using Sdcb.SimdCodecs.Abstractions;
+using Sdcb.SimdPaddleOCR.Models.SealDetection;
+using Sdcb.SimdPaddleOCR.Models.TableClassification;
+
+namespace Sdcb.SimdPaddleOCR.Tests;
+
+/// <summary>
+/// 3.0 model smoke and benchmark on the real model packages, checked against the PaddleX goldens in
+/// <c>test/assets/v3/goldens</c> (see <c>build/create-v3-goldens.py</c>):
+/// <code>
+/// --v3 tablecls|rec-v5|seal|all [--engine sharp|cpu|vulkan|metal|auto] [--assets test/assets/v3] [--out json]
+/// --benchmark-v3 tablecls|rec-v5|seal [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
+/// </code>
+/// The smoke exits 1 when a semantic result differs from PaddleX (labels, recognized text, seal outlines).
+/// </summary>
+internal static class V3Smoke
+{
+    private static readonly string[] Names = ["tablecls", "rec-v5", "seal"];
+
+    private static readonly JsonSerializerOptions JsonOut = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>The 11 PP-OCRv5 language packages, keyed like the goldens' <c>lang</c>.</summary>
+    internal static readonly (string Lang, Func<Stream> Model, Func<Stream> Dictionary)[] Languages =
+    [
+        ("korean", Models.KoreanV5.KoreanV5Model.OpenRead, Models.KoreanV5.KoreanV5Model.OpenDictionary),
+        ("eslav", Models.EastSlavicV5.EastSlavicV5Model.OpenRead, Models.EastSlavicV5.EastSlavicV5Model.OpenDictionary),
+        ("cyrillic", Models.CyrillicV5.CyrillicV5Model.OpenRead, Models.CyrillicV5.CyrillicV5Model.OpenDictionary),
+        ("arabic", Models.ArabicV5.ArabicV5Model.OpenRead, Models.ArabicV5.ArabicV5Model.OpenDictionary),
+        ("th", Models.ThaiV5.ThaiV5Model.OpenRead, Models.ThaiV5.ThaiV5Model.OpenDictionary),
+        ("el", Models.GreekV5.GreekV5Model.OpenRead, Models.GreekV5.GreekV5Model.OpenDictionary),
+        ("devanagari", Models.DevanagariV5.DevanagariV5Model.OpenRead, Models.DevanagariV5.DevanagariV5Model.OpenDictionary),
+        ("ta", Models.TamilV5.TamilV5Model.OpenRead, Models.TamilV5.TamilV5Model.OpenDictionary),
+        ("te", Models.TeluguV5.TeluguV5Model.OpenRead, Models.TeluguV5.TeluguV5Model.OpenDictionary),
+        ("latin", Models.LatinV5.LatinV5Model.OpenRead, Models.LatinV5.LatinV5Model.OpenDictionary),
+        ("en", Models.EnglishV5.EnglishV5Model.OpenRead, Models.EnglishV5.EnglishV5Model.OpenDictionary),
+    ];
+
+    private sealed record Options(string Engine, OcrBackend Backend, string Assets, string? Out, int Count, int Warmup);
+
+    public static int Run(string[] args) => Main(args, benchmark: false);
+    public static int Benchmark(string[] args) => Main(args, benchmark: true);
+
+    private static int Main(string[] args, bool benchmark)
+    {
+        string? name = null, outPath = null, assets = null;
+        string engine = "sharp";
+        int count = 20, warmup = 1;
+        for (int i = 0; i < args.Length; i++)
+        {
+            string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"missing value for {args[i]}");
+            switch (args[i])
+            {
+                case "--engine": engine = Next().ToLowerInvariant(); break;
+                case "--out": outPath = Next(); break;
+                case "--assets": assets = Next(); break;
+                case "--count": count = int.Parse(Next()); break;
+                case "--warmup": warmup = int.Parse(Next()); break;
+                default:
+                    if (name is null && !args[i].StartsWith("--")) name = args[i].ToLowerInvariant();
+                    else throw new ArgumentException($"unknown argument: {args[i]}");
+                    break;
+            }
+        }
+        string usage = benchmark
+            ? "usage: --benchmark-v3 tablecls|rec-v5|seal [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
+            : "usage: --v3 tablecls|rec-v5|seal|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
+        if (name is null || !(Names.Contains(name) || (!benchmark && name == "all"))) throw new ArgumentException(usage);
+        if (count < 1 || warmup < 0) throw new ArgumentException(usage);
+        OcrBackend backend = engine switch
+        {
+            "sharp" or "cpu" => OcrBackend.Cpu,
+            "metal" => OcrBackend.Metal,
+            "vulkan" => OcrBackend.Vulkan,
+            "auto" => OcrBackend.Auto,
+            _ => throw new ArgumentException($"unknown engine: {engine}"),
+        };
+        Options o = new(engine, backend, Path.GetFullPath(assets ?? FindAssets()), outPath, count, warmup);
+        if (benchmark) return RunBenchmark(name, o);
+
+        string[] run = name == "all" ? Names : [name];
+        var report = new Dictionary<string, object>();
+        int failures = 0;
+        foreach (string n in run)
+        {
+            (int failed, object rows) = n switch
+            {
+                "tablecls" => TableCls(o),
+                "rec-v5" => RecV5(o),
+                "seal" => Seal(o),
+                _ => throw new InvalidOperationException(),
+            };
+            failures += failed;
+            report[n] = rows;
+        }
+        Console.WriteLine($"[v3 {engine}] {string.Join(", ", run)}: {(failures == 0 ? "OK" : $"{failures} FAILED")}");
+        if (outPath is not null)
+            File.WriteAllText(outPath, JsonSerializer.Serialize(new { engine, results = report }, JsonOut));
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static string FindAssets()
+    {
+        foreach (string start in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
+        {
+            for (DirectoryInfo? d = new(start); d is not null; d = d.Parent)
+            {
+                string candidate = Path.Combine(d.FullName, "test", "assets", "v3");
+                if (File.Exists(Path.Combine(candidate, "goldens", "table-cls.json"))) return candidate;
+            }
+        }
+        throw new DirectoryNotFoundException("test/assets/v3 not found; pass --assets <dir>");
+    }
+
+    private static JsonElement Golden(Options o, string file)
+    {
+        using FileStream s = File.OpenRead(Path.Combine(o.Assets, "goldens", file));
+        return JsonDocument.Parse(s).RootElement.Clone();
+    }
+
+    internal static (byte[] Pixels, int Width, int Height) LoadBgr(string path)
+    {
+        using IImageRowReader reader = ImageCodecs.OpenRowReader(File.OpenRead(path), PixelFormat.Bgr24);
+        int width = reader.Width, height = reader.Height, stride = checked(width * 3);
+        byte[] pixels = new byte[checked(stride * height)];
+        for (int y = 0; y < height;) y += reader.ReadRows(pixels.AsSpan(y * stride), height - y, stride);
+        return (pixels, width, height);
+    }
+
+    // ------------------------------------------------------------------ table classification
+    private static (int, object) TableCls(Options o)
+    {
+        JsonElement g = Golden(o, "table-cls.json");
+        long t0 = Stopwatch.GetTimestamp();
+        using var classifier = new PaddleOcrTableClassifier(TableClassificationModel.OpenRead(),
+            new PaddleOcrTableClassifierOptions { Backend = o.Backend });
+        double loadMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        float tolerance = o.Backend == OcrBackend.Cpu ? 0.005f : 0.03f;
+        int failed = 0;
+        var rows = new List<object>();
+        foreach (JsonElement r in g.GetProperty("results").EnumerateArray())
+        {
+            string image = r.GetProperty("image").GetString()!;
+            (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, image));
+            long t1 = Stopwatch.GetTimestamp();
+            PaddleOcrTableClassification c = classifier.Classify(px, w, h);
+            double ms = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+            int expected = r.GetProperty("classId").GetInt32();
+            float expectedScore = r.GetProperty("score").GetSingle();
+            bool ok = (int)c.Type == expected && Math.Abs(c.Score - expectedScore) <= tolerance;
+            if (!ok) failed++;
+            Console.WriteLine($"[v3 {o.Engine}] tablecls {image}: {c.Type} {c.Score:F4} (PaddleX class {expected} {expectedScore:F4}) {ms,7:F1} ms {(ok ? "OK" : "WRONG")}");
+            rows.Add(new { image, label = c.Type.ToString(), score = c.Score, ms });
+        }
+        Console.WriteLine($"[v3 {o.Engine}] tablecls model load {loadMs:F0} ms");
+        return (failed, rows);
+    }
+
+    // ------------------------------------------------------------------ PP-OCRv5 language recognition
+    private static (int, object) RecV5(Options o)
+    {
+        JsonElement g = Golden(o, "rec-v5.json");
+        int failed = 0;
+        var rows = new List<object>();
+        foreach (JsonElement r in g.GetProperty("results").EnumerateArray())
+        {
+            string lang = r.GetProperty("lang").GetString()!;
+            var pkg = Languages.Single(x => x.Lang == lang);
+            string image = r.GetProperty("image").GetString()!;
+            string expected = r.GetProperty("text").GetString()!;
+            (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, image));
+            using Stream model = pkg.Model(), dict = pkg.Dictionary();
+            using var recognizer = new PaddleOcrRecognizer(model, dict, new PaddleOcrRecognizerOptions { Backend = o.Backend });
+            long t1 = Stopwatch.GetTimestamp();
+            PaddleOcrRecognitionResult result = recognizer.Recognize(px, w, h);
+            double ms = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+            bool ok = result.Text == expected;
+            if (!ok) failed++;
+            Console.WriteLine($"[v3 {o.Engine}] rec-v5 {lang,-10} {(ok ? "OK   " : "WRONG")} {ms,7:F1} ms score {result.Score:F4} \"{result.Text}\"{(ok ? "" : $" (PaddleX \"{expected}\")")}");
+            rows.Add(new { lang, text = result.Text, score = result.Score, rtl = recognizer.ReordersRightToLeft, ms });
+        }
+        return (failed, rows);
+    }
+
+    // ------------------------------------------------------------------ seal detection + recognition
+    private static (int, object) Seal(Options o)
+    {
+        JsonElement g = Golden(o, "seal.json");
+        string image = g.GetProperty("image").GetString()!;
+        (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, image));
+        using var detector = new PaddleOcrSealDetector(SealDetectionModel.OpenRead(), new PaddleOcrSealDetectorOptions { Backend = o.Backend });
+        using PaddleOcrModelSet models = PaddleOcrModelSet.Load(Models.ChineseV6Medium.ChineseV6MediumModels.Default);
+        using var recognizer = new PaddleOcrRecognizer(models.RecognitionModel, models.DictionaryUtf8.Span,
+            new PaddleOcrRecognizerOptions { Backend = o.Backend });
+        var seal = new PaddleOcrSealRecognition(detector, recognizer);
+
+        long t1 = Stopwatch.GetTimestamp();
+        PaddleOcrSealLine[] lines = seal.Run(px, w, h);
+        double ms = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+
+        JsonElement[] expected = g.GetProperty("lines").EnumerateArray().ToArray();
+        int failed = 0;
+        if (lines.Length != expected.Length)
+        {
+            failed++;
+            Console.WriteLine($"[v3 {o.Engine}] seal: {lines.Length} regions, PaddleX {expected.Length} WRONG");
+        }
+        var rows = new List<object>();
+        bool[] used = new bool[lines.Length];
+        foreach (JsonElement e in expected)
+        {
+            Vector2[] poly = e.GetProperty("polygon").EnumerateArray()
+                .Select(p => new Vector2(p[0].GetSingle(), p[1].GetSingle())).ToArray();
+            string text = e.GetProperty("text").GetString()!;
+            int best = -1;
+            double bestIou = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (used[i]) continue;
+                double iou = MaskIou(poly, lines[i].Region.Polygon, w, h);
+                if (iou > bestIou) (best, bestIou) = (i, iou);
+            }
+            // the goldens' text comes from PP-OCRv5_mobile_rec, here PP-OCRv6 medium reads the crop:
+            // the outline and the line size are what must match, the text only roughly
+            double cer = best < 0 ? 1 : Cer(lines[best].Text, text);
+            bool ok = best >= 0 && bestIou >= 0.9 && cer <= 0.34;
+            if (best >= 0) used[best] = true;
+            if (!ok) failed++;
+            Console.WriteLine($"[v3 {o.Engine}] seal region IoU {bestIou:F3} text \"{(best < 0 ? "" : lines[best].Text)}\" (PaddleX \"{text}\", CER {cer:F2}) {(ok ? "OK" : "WRONG")}");
+            if (best >= 0)
+                rows.Add(new
+                {
+                    iou = bestIou,
+                    text = lines[best].Text,
+                    score = lines[best].Score,
+                    regionScore = lines[best].Region.Score,
+                    lineWidth = lines[best].LineWidth,
+                    lineHeight = lines[best].LineHeight,
+                });
+        }
+        Console.WriteLine($"[v3 {o.Engine}] seal {image} {w}x{h}: {lines.Length} regions, {ms:F1} ms (detect + rectify + recognize)");
+        return (failed, rows);
+    }
+
+    /// <summary>IoU of two polygons rasterized on the image grid (even-odd fill at pixel centers).</summary>
+    internal static double MaskIou(ReadOnlySpan<Vector2> a, ReadOnlySpan<Vector2> b, int width, int height)
+    {
+        bool[] ma = Fill(a, width, height), mb = Fill(b, width, height);
+        long inter = 0, union = 0;
+        for (int i = 0; i < ma.Length; i++)
+        {
+            if (ma[i] && mb[i]) inter++;
+            if (ma[i] || mb[i]) union++;
+        }
+        return union == 0 ? 0 : (double)inter / union;
+    }
+
+    private static bool[] Fill(ReadOnlySpan<Vector2> poly, int width, int height)
+    {
+        bool[] mask = new bool[width * height];
+        List<float> xs = [];
+        for (int y = 0; y < height; y++)
+        {
+            float py = y + 0.5f;
+            xs.Clear();
+            for (int i = 0; i < poly.Length; i++)
+            {
+                Vector2 p = poly[i], q = poly[(i + 1) % poly.Length];
+                if ((p.Y <= py && q.Y > py) || (q.Y <= py && p.Y > py))
+                    xs.Add(p.X + (py - p.Y) / (q.Y - p.Y) * (q.X - p.X));
+            }
+            xs.Sort();
+            for (int k = 0; k + 1 < xs.Count; k += 2)
+            {
+                int x0 = Math.Max(0, (int)Math.Ceiling(xs[k] - 0.5f)), x1 = Math.Min(width - 1, (int)Math.Floor(xs[k + 1] - 0.5f));
+                for (int x = x0; x <= x1; x++) mask[y * width + x] = true;
+            }
+        }
+        return mask;
+    }
+
+    internal static double Cer(string actual, string expected)
+    {
+        int[] a = actual.EnumerateRunes().Select(r => r.Value).ToArray(), e = expected.EnumerateRunes().Select(r => r.Value).ToArray();
+        if (e.Length == 0) return a.Length == 0 ? 0 : 1;
+        int[] prev = new int[a.Length + 1], cur = new int[a.Length + 1];
+        for (int j = 0; j <= a.Length; j++) prev[j] = j;
+        for (int i = 1; i <= e.Length; i++)
+        {
+            cur[0] = i;
+            for (int j = 1; j <= a.Length; j++)
+                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (e[i - 1] == a[j - 1] ? 0 : 1));
+            (prev, cur) = (cur, prev);
+        }
+        return (double)prev[a.Length] / e.Length;
+    }
+
+    // ------------------------------------------------------------------ benchmark
+    private static int RunBenchmark(string name, Options o)
+    {
+        double wsLoadedBefore = WorkingSetMb();
+        Action work;
+        IDisposable[] owned;
+        string what;
+        switch (name)
+        {
+            case "tablecls":
+            {
+                (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "table-wired.jpg"));
+                var c = new PaddleOcrTableClassifier(TableClassificationModel.OpenRead(), new PaddleOcrTableClassifierOptions { Backend = o.Backend });
+                work = () => c.Classify(px, w, h);
+                owned = [c];
+                what = $"table-wired.jpg {w}x{h}";
+                break;
+            }
+            case "rec-v5":
+            {
+                (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "rec", "korean.png"));
+                using Stream m = Models.KoreanV5.KoreanV5Model.OpenRead(), d = Models.KoreanV5.KoreanV5Model.OpenDictionary();
+                var r = new PaddleOcrRecognizer(m, d, new PaddleOcrRecognizerOptions { Backend = o.Backend });
+                work = () => r.Recognize(px, w, h);
+                owned = [r];
+                what = $"rec/korean.png {w}x{h} (korean, 11947 classes)";
+                break;
+            }
+            case "seal":
+            {
+                (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "seal.png"));
+                var det = new PaddleOcrSealDetector(SealDetectionModel.OpenRead(), new PaddleOcrSealDetectorOptions { Backend = o.Backend });
+                work = () => det.Detect(px, w, h);
+                owned = [det];
+                what = $"seal.png {w}x{h} (detection only)";
+                break;
+            }
+            default: throw new ArgumentException(name);
+        }
+        try
+        {
+            for (int i = 0; i < o.Warmup; i++) work();
+            double wsLoaded = WorkingSetMb(), wsPeak = wsLoaded;
+            double[] ms = new double[o.Count];
+            for (int i = 0; i < o.Count; i++)
+            {
+                long t = Stopwatch.GetTimestamp();
+                work();
+                ms[i] = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+                wsPeak = Math.Max(wsPeak, WorkingSetMb());
+            }
+            double[] sorted = ms.OrderBy(x => x).ToArray();
+            double median = sorted.Length % 2 == 1 ? sorted[sorted.Length / 2] : (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2;
+            Console.WriteLine($"[v3-bench {o.Engine}] {name} {what}: median {median:F2} ms, min {sorted[0]:F2}, max {sorted[^1]:F2} " +
+                $"({o.Count} runs, {o.Warmup} warmup); working set before load {wsLoadedBefore:F0} MB, after warmup {wsLoaded:F0} MB, peak {wsPeak:F0} MB");
+            if (o.Out is not null)
+                File.WriteAllText(o.Out, JsonSerializer.Serialize(new
+                {
+                    name, engine = o.Engine, input = what, count = o.Count, warmup = o.Warmup,
+                    median_ms = median, min_ms = sorted[0], max_ms = sorted[^1], ms,
+                    working_set_mb_loaded = wsLoaded, working_set_mb_peak = wsPeak,
+                }, JsonOut));
+            return 0;
+        }
+        finally
+        {
+            foreach (IDisposable d in owned) d.Dispose();
+        }
+    }
+
+    private static double WorkingSetMb()
+    {
+        Process process = Process.GetCurrentProcess();
+        process.Refresh();
+        return process.WorkingSet64 / (1024d * 1024d);
+    }
+}

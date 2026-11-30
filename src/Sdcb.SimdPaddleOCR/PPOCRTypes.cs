@@ -111,6 +111,11 @@ public sealed class PaddleOcrRecognizerOptions
     public long MaxImagePixels { get; init; } = 40_000_000;
     /// <summary>Compute backend for the recognition graph. Default <see cref="OcrBackend.Auto"/>.</summary>
     public OcrBackend Backend { get; init; } = OcrBackend.Auto;
+    /// <summary>
+    /// Right-to-left text ordering. Default <see cref="PaddleOcrBidiMode.Auto"/>: reordered to logical
+    /// order only for dictionaries with right-to-left letters (e.g. the PP-OCRv5 Arabic model).
+    /// </summary>
+    public PaddleOcrBidiMode Bidi { get; init; } = PaddleOcrBidiMode.Auto;
 }
 
 /// <summary>

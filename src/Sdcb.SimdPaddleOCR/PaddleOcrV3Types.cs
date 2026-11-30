@@ -73,3 +73,16 @@ public sealed class PaddleOcrSealRegion
     public required Vector2[] Polygon { get; init; }
     public required float Score { get; init; }
 }
+
+/// <summary>One read seal text line: the detected region, the straightened line image size and the text.</summary>
+public sealed class PaddleOcrSealLine
+{
+    public required PaddleOcrSealRegion Region { get; init; }
+    /// <summary>Width of the straightened line image that was recognized.</summary>
+    public required int LineWidth { get; init; }
+    /// <summary>Height of the straightened line image that was recognized.</summary>
+    public required int LineHeight { get; init; }
+    public required string Text { get; init; }
+    /// <summary>Recognition score (mean CTC probability of the emitted characters).</summary>
+    public required float Score { get; init; }
+}

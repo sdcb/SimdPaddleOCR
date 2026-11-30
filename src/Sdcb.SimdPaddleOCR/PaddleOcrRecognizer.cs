@@ -13,6 +13,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
     private readonly Model _model;
     private readonly string[] _labels;
     private readonly int _maxLabelChars;
+    private readonly bool _visualToLogical;
     private readonly PaddleOcrRecognizerOptions _options;
     private readonly CompiledModel _compiled;
     private readonly bool _ownsModel;
@@ -94,6 +95,13 @@ public sealed class PaddleOcrRecognizer : IDisposable
             if (_labels.Length == 0 || !_labels.Any(x => x.Length != 0))
                 throw new InvalidDataException("Dictionary is empty.");
             _maxLabelChars = _labels.Max(static x => x.Length);
+            _visualToLogical = _options.Bidi switch
+            {
+                PaddleOcrBidiMode.None => false,
+                PaddleOcrBidiMode.VisualToLogical => true,
+                PaddleOcrBidiMode.Auto => _labels.Any(PaddleOcrBidi.HasRightToLeft),
+                _ => throw new ArgumentOutOfRangeException(nameof(options)),
+            };
         }
         catch
         {
@@ -127,6 +135,8 @@ public sealed class PaddleOcrRecognizer : IDisposable
     }
 
     public int ClassCount => checked(_labels.Length + 2);
+    /// <summary>True when recognized text is reordered from visual to logical order (see <see cref="PaddleOcrRecognizerOptions.Bidi"/>).</summary>
+    public bool ReordersRightToLeft => _visualToLogical;
     public int TargetWidth => _options.TargetWidth;
 
     public PaddleOcrRecognitionResult Recognize(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
@@ -538,8 +548,11 @@ public sealed class PaddleOcrRecognizer : IDisposable
     private PaddleOcrRecognitionResult Decode(ReadOnlySpan<float> dense,
         ReadOnlySpan<int> compactIndices, ReadOnlySpan<float> compactScores,
         int timeSteps, int resizedWidth, int tensorWidth, bool denseIsLogits, bool returnCtcAlignment)
-        => DecodeCtc(_labels, _maxLabelChars, returnCtcAlignment,
+    {
+        PaddleOcrRecognitionResult result = DecodeCtc(_labels, _maxLabelChars, returnCtcAlignment,
             dense, compactIndices, compactScores, timeSteps, resizedWidth, tensorWidth, denseIsLogits);
+        return _visualToLogical ? result with { Text = PaddleOcrBidi.VisualToLogical(result.Text) } : result;
+    }
 
     /// <summary>
     /// Greedy CTC decode. Each emitted token's span is the half-open run of

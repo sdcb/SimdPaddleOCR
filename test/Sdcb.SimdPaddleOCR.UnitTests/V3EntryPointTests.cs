@@ -1,0 +1,154 @@
+using System.IO.Compression;
+using System.Text;
+
+namespace Sdcb.SimdPaddleOCR.UnitTests;
+
+/// <summary>
+/// 3.0 entry points on tiny stand-in models (build/create-orientation-test-fixtures.py,
+/// build/create-v3-unit-fixtures.py). The real models are checked by the CLI smoke
+/// (<c>--v3</c>) against PaddleX goldens.
+/// </summary>
+public class V3EntryPointTests
+{
+    private static Stream Fixture(string name)
+    {
+        var assembly = typeof(V3EntryPointTests).Assembly;
+        Stream gz = assembly.GetManifestResourceStream($"Fixtures.{name}.onnx.gz")
+            ?? assembly.GetManifestResourceStream($"Sdcb.SimdPaddleOCR.UnitTests.Fixtures.{name}.onnx.gz")
+            ?? throw new FileNotFoundException(name);
+        return new GZipStream(gz, CompressionMode.Decompress);
+    }
+
+    private static byte[] Solid(int width, int height, byte b, byte g, byte r)
+    {
+        byte[] image = new byte[width * height * 3];
+        for (int i = 0; i < image.Length; i += 3) { image[i] = b; image[i + 1] = g; image[i + 2] = r; }
+        return image;
+    }
+
+    // ------------------------------------------------------------------ table classification
+    private static PaddleOcrTableClassifier Table(PaddleOcrTableClassifierOptions? options = null)
+    {
+        using Stream onnx = Fixture("DocOrientationTiny2");
+        return new PaddleOcrTableClassifier(onnx, options ?? new() { Backend = OcrBackend.Cpu });
+    }
+
+    [Theory]
+    [InlineData(0, 0, 255, PaddleOcrTableType.Wired)]    // red -> class 0
+    [InlineData(0, 255, 0, PaddleOcrTableType.Wireless)] // green -> class 1
+    public void TableClassifier_ReturnsArgmax(byte b, byte g, byte r, PaddleOcrTableType expected)
+    {
+        using var classifier = Table();
+        PaddleOcrTableClassification result = classifier.Classify(Solid(60, 20, b, g, r), 60, 20);
+        Assert.Equal(expected, result.Type);
+        Assert.InRange(result.Score, 0.5f, 1f);
+    }
+
+    [Fact]
+    public void TableClassifier_RejectsFourClassModelAndInvalidInput()
+    {
+        using (Stream four = Fixture("DocOrientationTiny4"))
+            Assert.Throws<ArgumentException>(() => new PaddleOcrTableClassifier(four, new() { Backend = OcrBackend.Cpu }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Table(new() { Backend = OcrBackend.Cpu, IntraOpThreads = 17 }));
+        using var classifier = Table();
+        Assert.Throws<ArgumentException>(() => classifier.Classify(new byte[3], 2, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => classifier.Classify([], 0, 1));
+        using var small = Table(new() { Backend = OcrBackend.Cpu, MaxImagePixels = 100 });
+        Assert.Throws<InvalidOperationException>(() => small.Classify(new byte[11 * 10 * 3], 11, 10));
+    }
+
+    [Fact]
+    public void TableClassifier_ConcurrentCalls()
+    {
+        using var classifier = Table(new() { Backend = OcrBackend.Cpu, IntraOpThreads = 1, MaxPooledSessions = 2 });
+        byte[] red = Solid(40, 30, 0, 0, 255), green = Solid(30, 40, 0, 255, 0);
+        Parallel.For(0, 64, i =>
+        {
+            bool even = i % 2 == 0;
+            PaddleOcrTableClassification c = even ? classifier.Classify(red, 40, 30) : classifier.Classify(green, 30, 40);
+            Assert.Equal(even ? PaddleOcrTableType.Wired : PaddleOcrTableType.Wireless, c.Type);
+        });
+    }
+
+    // ------------------------------------------------------------------ seal detection
+    private static PaddleOcrSealDetector Seal(PaddleOcrSealDetectorOptions? options = null)
+    {
+        using Stream onnx = Fixture("SealTiny");
+        return new PaddleOcrSealDetector(onnx, options ?? new() { Backend = OcrBackend.Cpu });
+    }
+
+    [Fact]
+    public void SealDetector_FindsTheRedRegionInSourcePixels()
+    {
+        const int width = 200, height = 120;
+        byte[] image = new byte[width * height * 3];
+        for (int y = 40; y < 80; y++)
+            for (int x = 50; x < 150; x++)
+                image[(y * width + x) * 3 + 2] = 255;
+        using var detector = Seal();
+        PaddleOcrSealRegion[] regions = detector.Detect(image, width, height);
+        PaddleOcrSealRegion region = Assert.Single(regions);
+        Assert.InRange(region.Score, 0.9f, 1f);
+        float minX = region.Polygon.Min(p => p.X), maxX = region.Polygon.Max(p => p.X);
+        float minY = region.Polygon.Min(p => p.Y), maxY = region.Polygon.Max(p => p.Y);
+        // the outline is the square, unclipped outwards by area * 0.5 / perimeter (~6.7 px here)
+        Assert.InRange(minX, 38, 52);
+        Assert.InRange(maxX, 148, 162);
+        Assert.InRange(minY, 28, 42);
+        Assert.InRange(maxY, 78, 92);
+
+        byte[] line = PaddleOcrSealDetector.Rectify(image, width, height, region, out int lw, out int lh);
+        Assert.Equal(lw * lh * 3, line.Length);
+        Assert.True(lw > lh, $"{lw}x{lh}");
+        Assert.Empty(detector.Detect(new byte[width * height * 3], width, height));
+    }
+
+    [Fact]
+    public void SealDetector_RejectsInvalidOptionsAndInput()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Seal(new() { Backend = OcrBackend.Cpu, Threshold = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Seal(new() { Backend = OcrBackend.Cpu, LimitSideLength = 8 }));
+        using var detector = Seal();
+        Assert.Throws<ArgumentException>(() => detector.Detect(new byte[3], 2, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => detector.Detect([], 0, 1));
+    }
+
+    // ------------------------------------------------------------------ right-to-left recognition
+    [Theory]
+    [InlineData(PaddleOcrBidiMode.Auto, true)]
+    [InlineData(PaddleOcrBidiMode.VisualToLogical, true)]
+    [InlineData(PaddleOcrBidiMode.None, false)]
+    public void Recognizer_ReordersRightToLeftText(PaddleOcrBidiMode mode, bool reordered)
+    {
+        // FusedCtcScore: 8 steps, class 1 (the first label) is emitted where x = 1, 1022 labels in total.
+        // The first label is two Arabic letters (visual order "بج"); the line reads "بج" twice.
+        const int width = 4, height = 48, steps = 8, inner = 72, classes = 1024;
+        string dictionary = "بج\n" + string.Join("\n", Enumerable.Repeat("A", classes - 3));
+        using Stream onnx = Fixture("FusedCtcScore");
+        using var recognizer = new PaddleOcrRecognizer(onnx, Encoding.UTF8.GetBytes(dictionary),
+            new PaddleOcrRecognizerOptions { TargetWidth = width, AdaptiveWidth = false, Backend = OcrBackend.Cpu, Bidi = mode });
+        Assert.Equal(reordered, recognizer.ReordersRightToLeft);
+
+        byte[] pixels = new byte[width * height * 3];
+        int[] x = [1, 0, 0, 0, 1, 0, 0, 0];
+        for (int step = 0; step < steps; step++)
+            if (x[step] == 1)
+            {
+                int nchw = step * inner, pixel = nchw % (width * height), channel = nchw / (width * height);
+                pixels[pixel * 3 + channel] = 255;
+            }
+        PaddleOcrRecognitionResult result = recognizer.Recognize(pixels, width, height);
+        Assert.Equal(reordered ? "جبجب" : "بجبج", result.Text);
+    }
+
+    [Fact]
+    public void Recognizer_AutoKeepsLeftToRightDictionaries()
+    {
+        const int classes = 1024;
+        string dictionary = string.Join("\n", Enumerable.Repeat("A", classes - 2));
+        using Stream onnx = Fixture("FusedCtcScore");
+        using var recognizer = new PaddleOcrRecognizer(onnx, Encoding.UTF8.GetBytes(dictionary),
+            new PaddleOcrRecognizerOptions { TargetWidth = 4, AdaptiveWidth = false, Backend = OcrBackend.Cpu });
+        Assert.False(recognizer.ReordersRightToLeft);
+    }
+}
