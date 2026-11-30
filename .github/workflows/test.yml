@@ -168,7 +168,7 @@ jobs:
             }
             $cpuRows = @($cpuV3.$name)
             $mtlRows = @((Get-Content "osx-arm64-metal-v3-$name.json" -Raw | ConvertFrom-Json).results.$name)
-            if ($cpuRows.Count -ne $mtlRows.Count) { throw "metal v3 $name: $($mtlRows.Count) results vs $($cpuRows.Count) on CPU" }
+            if ($cpuRows.Count -ne $mtlRows.Count) { throw "metal v3 ${name}: $($mtlRows.Count) results vs $($cpuRows.Count) on CPU" }
             for ($i = 0; $i -lt $cpuRows.Count; $i++) {
               $c = $cpuRows[$i]; $m = $mtlRows[$i]
               if ($name -eq 'tablecls' -and $c.label -ne $m.label) { throw "metal tablecls differs on $($c.image): $($m.label) vs $($c.label)" }
