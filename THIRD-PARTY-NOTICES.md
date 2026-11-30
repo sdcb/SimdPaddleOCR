@@ -29,6 +29,16 @@ The model files are distributed for use with this project and remain subject
 to the upstream model terms. PaddleOCR and PP-OCR are trademarks of their
 respective owners; this project is not endorsed by or affiliated with them.
 
+## 3.0 model test images
+
+`test/assets/v3/layout.jpg`, `table-wired.jpg`, `seal.png` and `unwarp.jpg` are PaddleX demo
+images (`layout.jpg`, `table_recognition.jpg`, `seal_text_det.png`, `doc_test.jpg` from
+<https://paddle-model-ecology.bj.bcebos.com/paddlex/imgs/demo_image/>, used in the Apache-2.0
+PaddleX / PaddleOCR documentation); `layout.jpg` is re-encoded. `table-wireless.png` and
+`rec/*.png` are rendered by `build/create-v3-test-images.ps1` with stock Windows fonts.
+`test/assets/v3/goldens/` holds outputs of PaddleX 3.7.2 (Apache-2.0) run on the official
+PaddlePaddle ONNX models (`build/create-v3-goldens.py`).
+
 ## Example dependencies
 
 The example projects use third-party NuGet packages. They retain their own

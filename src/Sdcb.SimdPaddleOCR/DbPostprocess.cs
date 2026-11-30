@@ -538,7 +538,7 @@ internal static class DbPostprocess
         return [.. result];
     }
 
-    private static void AddArc(List<Point> dst, double cx, double cy, double start, double end, double radius)
+    internal static void AddArc(List<Point> dst, double cx, double cy, double start, double end, double radius)
     {
         double radiusAbs = Math.Abs(radius);
         double chord = Math.Min(0.25, radiusAbs);
@@ -560,7 +560,7 @@ internal static class DbPostprocess
         }
     }
 
-    private static void AddRounded(List<Point> dst, double x, double y) =>
+    internal static void AddRounded(List<Point> dst, double x, double y) =>
         dst.Add(new Point(RoundHalfAway(x), RoundHalfAway(y)));
 
     private static float RoundHalfAway(double value) =>
