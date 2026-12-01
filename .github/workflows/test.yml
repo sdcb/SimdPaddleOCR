@@ -103,10 +103,11 @@ jobs:
           & $exe --doc-ori examples/sample.jpg --engine sharp --out '${{ matrix.name }}-doc-ori.json'
           if ($LASTEXITCODE -ne 0) { throw "doc-ori smoke failed: $LASTEXITCODE" }
 
-          # 3.0 models against the PaddleX goldens in test/assets/v3: table classification, the 11
+          # 3.0 models against the PaddleX goldens in test/assets/v3: table classification, SLANet table
+          # structure (an ONNX Loop decoder) merged with OCR, the 11
           # PP-OCRv5 language recognizers, seal detection + straightening + recognition, UVDoc unwarping
           # (layout analysis runs in smoke-v3-layout and on osx-arm64: 125 MB, > 3 GB working set, no x86)
-          & $exe --v3 tablecls,rec-v5,seal,unwarp --engine sharp --out '${{ matrix.name }}-v3.json'
+          & $exe --v3 tablecls,table,rec-v5,seal,unwarp --engine sharp --out '${{ matrix.name }}-v3.json'
           if ($LASTEXITCODE -ne 0) { throw "v3 smoke failed: $LASTEXITCODE" }
       - name: Metal smoke (osx-arm64)
         if: matrix.name == 'osx-arm64'
@@ -160,7 +161,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "layout CPU smoke failed: $LASTEXITCODE" }
           $cpuV3 | Add-Member -NotePropertyName layout -NotePropertyValue ((Get-Content 'osx-arm64-v3-layout.json' -Raw | ConvertFrom-Json).results.layout) -Force
           $env:SIMD_OCR_FALLBACK_TRACE = '1'
-          foreach ($name in @('tablecls', 'rec-v5', 'seal', 'unwarp', 'layout')) {
+          foreach ($name in @('tablecls', 'table', 'rec-v5', 'seal', 'unwarp', 'layout')) {
             & $exe --v3 $name --engine metal --out "osx-arm64-metal-v3-$name.json" 2> "metal-v3-$name-stderr.txt"
             $code = $LASTEXITCODE
             Get-Content "metal-v3-$name-stderr.txt"
@@ -177,6 +178,10 @@ jobs:
             for ($i = 0; $i -lt $cpuRows.Count; $i++) {
               $c = $cpuRows[$i]; $m = $mtlRows[$i]
               if ($name -eq 'tablecls' -and $c.label -ne $m.label) { throw "metal tablecls differs on $($c.image): $($m.label) vs $($c.label)" }
+              # table: the SLANet Loop decode on Metal must give the same structure, cells and merged HTML
+              if ($name -eq 'table' -and ($c.tokens -ne $m.tokens -or $c.cells -ne $m.cells -or $c.html -cne $m.html)) {
+                throw "metal table differs on $($c.image): $($m.tokens) tokens / $($m.cells) cells vs $($c.tokens) / $($c.cells) on CPU"
+              }
               if ($name -in @('rec-v5', 'seal') -and $c.text -cne $m.text) { throw "metal v3 $name text differs: '$($m.text)' vs '$($c.text)'" }
               if ($name -eq 'unwarp' -and [math]::Abs($c.psnr - $m.psnr) -gt 3) { throw "metal unwarp PSNR $($m.psnr) vs $($c.psnr) on CPU" }
               if ($name -eq 'layout') {

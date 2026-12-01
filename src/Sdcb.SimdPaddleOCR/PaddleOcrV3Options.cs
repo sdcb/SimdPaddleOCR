@@ -12,6 +12,23 @@ public sealed class PaddleOcrTableClassifierOptions
     public int MaxPooledSessions { get; init; } = Environment.ProcessorCount;
 }
 
+/// <summary>Options for <see cref="PaddleOcrTableStructureRecognizer"/>. Defaults follow PaddleX's SLANet_plus config.</summary>
+public sealed class PaddleOcrTableStructureRecognizerOptions
+{
+    /// <summary>Compute backend. Default <see cref="OcrBackend.Auto"/>.</summary>
+    public OcrBackend Backend { get; init; } = OcrBackend.Auto;
+    /// <summary>CPU operator threads; 0 (default) uses up to 4 logical processors, otherwise 1 to 16.</summary>
+    public int IntraOpThreads { get; init; }
+    public long MaxImagePixels { get; init; } = 40_000_000;
+    /// <summary>Upper bound on pooled reusable sessions (default <see cref="Environment.ProcessorCount"/>).</summary>
+    public int MaxPooledSessions { get; init; } = Environment.ProcessorCount;
+    /// <summary>
+    /// PaddleX <c>merge_no_span_structure</c> (true for SLANet_plus): the decoder emits <c>&lt;td&gt;&lt;/td&gt;</c>
+    /// for a cell without spans, so the vocabulary gets that token and loses <c>&lt;td&gt;</c>.
+    /// </summary>
+    public bool MergeNoSpanStructure { get; init; } = true;
+}
+
 /// <summary>Options for <see cref="PaddleOcrSealDetector"/>. Defaults follow PaddleX's PP-OCRv4_mobile_seal_det config.</summary>
 public sealed class PaddleOcrSealDetectorOptions
 {

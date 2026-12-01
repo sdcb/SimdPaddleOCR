@@ -8,6 +8,7 @@ using Sdcb.SimdPaddleOCR.Models.DocLayoutV3;
 using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
 using Sdcb.SimdPaddleOCR.Models.SealDetection;
 using Sdcb.SimdPaddleOCR.Models.TableClassification;
+using Sdcb.SimdPaddleOCR.Models.TableStructure;
 
 namespace Sdcb.SimdPaddleOCR.Tests;
 
@@ -15,14 +16,14 @@ namespace Sdcb.SimdPaddleOCR.Tests;
 /// 3.0 model smoke and benchmark on the real model packages, checked against the PaddleX goldens in
 /// <c>test/assets/v3/goldens</c> (see <c>build/create-v3-goldens.py</c>):
 /// <code>
-/// --v3 tablecls|rec-v5|seal|unwarp|layout|all [--engine sharp|cpu|vulkan|metal|auto] [--assets test/assets/v3] [--out json]
-/// --benchmark-v3 tablecls|rec-v5|seal|unwarp|layout [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
+/// --v3 tablecls|table|rec-v5|seal|unwarp|layout|all [--engine sharp|cpu|vulkan|metal|auto] [--assets test/assets/v3] [--out json]
+/// --benchmark-v3 tablecls|table|rec-v5|seal|unwarp|layout [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
 /// </code>
 /// The smoke exits 1 when a semantic result differs from PaddleX (labels, recognized text, seal outlines).
 /// </summary>
 internal static class V3Smoke
 {
-    private static readonly string[] Names = ["tablecls", "rec-v5", "seal", "unwarp", "layout"];
+    private static readonly string[] Names = ["tablecls", "table", "rec-v5", "seal", "unwarp", "layout"];
 
     private static readonly JsonSerializerOptions JsonOut = new()
     {
@@ -73,8 +74,8 @@ internal static class V3Smoke
             }
         }
         string usage = benchmark
-            ? "usage: --benchmark-v3 tablecls|rec-v5|seal|unwarp|layout [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
-            : "usage: --v3 tablecls|rec-v5|seal|unwarp|layout|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
+            ? "usage: --benchmark-v3 tablecls|table|rec-v5|seal|unwarp|layout [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
+            : "usage: --v3 tablecls|table|rec-v5|seal|unwarp|layout|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
         if (name is null || (benchmark && name.Contains(','))) throw new ArgumentException(usage);
         if (!benchmark)
             foreach (string n in name.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -102,6 +103,7 @@ internal static class V3Smoke
             (int failed, object rows) = n switch
             {
                 "tablecls" => TableCls(o),
+                "table" => Table(o),
                 "rec-v5" => RecV5(o),
                 "seal" => Seal(o),
                 "unwarp" => Unwarp(o),
@@ -171,6 +173,78 @@ internal static class V3Smoke
             rows.Add(new { image, label = c.Type.ToString(), score = c.Score, ms });
         }
         Console.WriteLine($"[v3 {o.Engine}] tablecls model load {loadMs:F0} ms");
+        return (failed, rows);
+    }
+
+    // ------------------------------------------------------------------ table structure (+ OCR merge)
+    private static (int, object) Table(Options o)
+    {
+        JsonElement g = Golden(o, "table-structure.json");
+        long t0 = Stopwatch.GetTimestamp();
+        using var structure = new PaddleOcrTableStructureRecognizer(TableStructureModel.OpenRead(), TableStructureModel.ReadDictionary(),
+            new PaddleOcrTableStructureRecognizerOptions { Backend = o.Backend });
+        double loadMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        using var ocr = new PaddleOcrAll(PaddleOcrModelSet.Load(Models.ChineseV6Tiny.ChineseV6TinyModels.Default), new PaddleOcrOptions
+        {
+            Detector = new PaddleOcrDetectorOptions { Backend = o.Backend },
+            Classifier = new PaddleOcrClassifierOptions { Backend = o.Backend },
+            Recognizer = new PaddleOcrRecognizerOptions { Backend = o.Backend },
+        });
+        // cell corners are integer pixels of the source image; fp32 GPU storage keeps them within a pixel or two
+        int cornerTolerance = o.Backend == OcrBackend.Cpu ? 1 : 3;
+        int failed = 0;
+        var rows = new List<object>();
+        foreach (JsonElement r in g.GetProperty("results").EnumerateArray())
+        {
+            string image = r.GetProperty("image").GetString()!;
+            (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, image));
+            long t1 = Stopwatch.GetTimestamp();
+            PaddleOcrTableStructure s = structure.Recognize(px, w, h);
+            double ms = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+
+            string[] tokens = r.GetProperty("structure").EnumerateArray().Select(x => x.GetString()!).ToArray();
+            int[][] cells = r.GetProperty("cells").EnumerateArray().Select(c => c.EnumerateArray().Select(x => x.GetInt32()).ToArray()).ToArray();
+            string? problem = null;
+            if (!s.Tokens.SequenceEqual(tokens))
+                problem = $"structure differs ({s.Tokens.Length} tokens, PaddleX {tokens.Length}): {s.Html}";
+            else if (s.Cells.Length != cells.Length)
+                problem = $"{s.Cells.Length} cells, PaddleX {cells.Length}";
+            else
+            {
+                int worst = 0;
+                for (int i = 0; i < cells.Length; i++)
+                    for (int k = 0; k < 8; k++) worst = Math.Max(worst, Math.Abs(s.Cells[i].Points[k] - cells[i][k]));
+                if (worst > cornerTolerance) problem = $"cell corner off by {worst} px";
+            }
+
+            // PaddleX's own OCR lines merged into our structure must give PaddleX's HTML
+            PaddleOcrTableText[] goldenLines = r.GetProperty("ocr").EnumerateArray().Select(l =>
+            {
+                JsonElement b = l.GetProperty("box");
+                return new PaddleOcrTableText(b[0].GetSingle(), b[1].GetSingle(), b[2].GetSingle(), b[3].GetSingle(), l.GetProperty("text").GetString()!);
+            }).ToArray();
+            string html = PaddleOcrTableRecognition.Merge(s, goldenLines, 0, 0, w, h);
+            if (problem is null && html != r.GetProperty("html").GetString()) problem = $"merged HTML differs: {html}";
+
+            // end to end with PP-OCRv6 tiny reading the text (its text differs from PaddleX's server OCR)
+            long t2 = Stopwatch.GetTimestamp();
+            PaddleOcrResult text = ocr.Run(px, w, h);
+            PaddleOcrTableText[] lines = text.Lines.Select(l =>
+            {
+                float x1 = Math.Min(Math.Min(l.Box.X1, l.Box.X2), Math.Min(l.Box.X3, l.Box.X4)), y1 = Math.Min(Math.Min(l.Box.Y1, l.Box.Y2), Math.Min(l.Box.Y3, l.Box.Y4));
+                float x2 = Math.Max(Math.Max(l.Box.X1, l.Box.X2), Math.Max(l.Box.X3, l.Box.X4)), y2 = Math.Max(Math.Max(l.Box.Y1, l.Box.Y2), Math.Max(l.Box.Y3, l.Box.Y4));
+                return new PaddleOcrTableText(x1, y1, x2, y2, l.Text);
+            }).ToArray();
+            string e2e = PaddleOcrTableRecognition.Merge(s, lines, 0, 0, w, h);
+            double e2eMs = Stopwatch.GetElapsedTime(t2).TotalMilliseconds + ms;
+
+            if (problem is not null) failed++;
+            Console.WriteLine($"[v3 {o.Engine}] table {image} {w}x{h}: {s.Tokens.Length} tokens, {s.Cells.Length} cells, score {s.Score:F4}, " +
+                $"{ms,6:F1} ms {(problem is null ? "OK" : $"WRONG: {problem}")}");
+            Console.WriteLine($"[v3 {o.Engine}] table {image} with PP-OCRv6 tiny ({text.Lines.Length} lines, {e2eMs:F1} ms): {e2e}");
+            rows.Add(new { image, tokens = s.Tokens.Length, cells = s.Cells.Length, score = s.Score, ms, html, e2e, e2eMs });
+        }
+        Console.WriteLine($"[v3 {o.Engine}] table model load {loadMs:F0} ms");
         return (failed, rows);
     }
 
@@ -431,6 +505,16 @@ internal static class V3Smoke
                 work = () => c.Classify(px, w, h);
                 owned = [c];
                 what = $"table-wired.jpg {w}x{h}";
+                break;
+            }
+            case "table":
+            {
+                (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "table-wireless.png"));
+                var t = new PaddleOcrTableStructureRecognizer(TableStructureModel.OpenRead(), TableStructureModel.ReadDictionary(),
+                    new PaddleOcrTableStructureRecognizerOptions { Backend = o.Backend });
+                work = () => t.Recognize(px, w, h);
+                owned = [t];
+                what = $"table-wireless.png {w}x{h} (SLANet_plus, 42 decode steps)";
                 break;
             }
             case "rec-v5":
