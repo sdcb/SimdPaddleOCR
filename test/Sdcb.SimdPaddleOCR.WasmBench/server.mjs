@@ -8,6 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..');
 const wwwroot = path.join(__dirname, 'bin', 'Release', 'net10.0', 'publish', 'wwwroot');
 const datasetDir = path.join(repoRoot, 'dataset');
+const v3AssetsDir = path.join(repoRoot, 'test', 'assets', 'v3');
 
 // Parse CLI flags
 const argv = process.argv.slice(2);
@@ -24,6 +25,8 @@ const isHeadless = !argv.includes('--open');
 const noLaunch = argv.includes('--no-launch');
 // --env KEY=VALUE (repeatable): environment variables for the .NET runtime.
 const envPairs = argv.flatMap((a, i) => a === '--env' && i + 1 < argv.length ? [argv[i + 1]] : []);
+// --models-dir: SimdPaddleOCR.Models/models (inference.onnx + dict.txt per model), for --model v3-<name>
+const v3ModelsDir = path.resolve(getArg('--models-dir', path.join(repoRoot, '..', 'SimdPaddleOCR.Models', 'models')));
 
 const mimeTypes = {
     '.html': 'text/html',
@@ -128,6 +131,21 @@ const server = http.createServer((req, res) => {
             res.end('Dataset file not found: ' + rel);
             return;
         }
+    }
+
+    // 4b. 3.0 benchmark (--model v3-<name>): test images and the models' ONNX / dictionaries
+    for (const [prefix, dir] of [['/v3/', v3AssetsDir], ['/v3model/', v3ModelsDir]]) {
+        if (!url.pathname.startsWith(prefix)) continue;
+        const rel = decodeURIComponent(url.pathname.substring(prefix.length));
+        const filePath = path.resolve(dir, rel);
+        if (filePath.startsWith(path.resolve(dir) + path.sep) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+            res.writeHead(200, { 'Content-Type': mimeTypes[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
+            fs.createReadStream(filePath).pipe(res);
+        } else {
+            res.writeHead(404);
+            res.end('Not found: ' + url.pathname);
+        }
+        return;
     }
 
     // 5. Static files from wwwroot

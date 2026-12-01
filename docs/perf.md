@@ -26,6 +26,42 @@
 * **精度**（官方 `evaluate.py` 口径，本地 `dataset/` 100 张 / 1036 行，`main` CPU 输出在 AVX2 / AVX-512 / SSE4.2 / NEON / WASM 上逐字一致）：`tiny` 753（CER 2.62%）、`small` **954**（0.58%）、`medium` **1014**（0.31%）。`small` / `medium` 自本版起默认 `UnclipRatio` 1.6（`tiny` 保持 1.4），相对 1.4 多对 20 / 16 行，且延时下降 2–5%。
 * **Metal**：共享引擎的 Metal 路径曾明显慢于 `v2.0.0`（0.50–0.72×，峰值内存约翻倍）。`f99df67` 修复后为 0.80–0.95×，内存与 `v2.0.0` 相当，详见 M1 报告。
 
+## 3.0 新模型
+
+2026-12-01 实测，主库 `5b2aebc`（SimdOnnx `e953dc2`）。每个模型一张测试图（`test/assets/v3/`），`--benchmark-v3 <模型> --warmup 1` 串行反复推理，取中位延时（ms/张，含预处理和后处理），线程数用各入口类的默认值。格内为 CPU / GPU，GPU 列为 Vulkan（M1 为 Metal）。
+
+| 平台 | `tablecls` | `table` | `rec-v5` | `seal` | `unwarp` | `layout` | `layout` 峰值 WS（CPU / GPU） | 详细报告 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Ryzen 7 5800X + RTX 3080 Ti | 4.5 / **1.3** | 34.3 / **21.7** | 13.9 / **2.9** | 54.7 / **9.4** | 124.4 / **21.3** | 602.6 / **371.4** | 3.7 / 4.7 GB | [`5800x-rtx3080ti.md`](perf/5800x-rtx3080ti.md#30-新模型2026-12-01) |
+| Ryzen 9 5950X + Arc B580 | 8.9 / **1.1** | 48.1 / **19.0** | 24.0 / **3.2** | 76.9 / **13.7** | 225.1 / **31.7** | 891.2 / **555.4** | 3.7 / 4.7 GB | [`5950x-b580.md`](perf/5950x-b580.md#30-新模型2026-12-01) |
+| Ryzen AI 9 H 365 + Radeon 880M | 6.4 / **1.8** | 51.2 / **34.6** | 18.1 / **6.7** | 45.9 / **39.7** | 139.4 / **96.1** | 914.3 / **498.7** | 2.8 / 3.3 GB | [`ai9-h365-880m.md`](perf/ai9-h365-880m.md#30-新模型2026-12-01) |
+| Pentium G5500 (SSE4.2) + MX150 | 10.5 / **7.6** | 114.9 / **98.0** | 49.9 / **33.6** | 193.6 / **144.3** | 892.4 / **511.3** | 3116.7 / **1522.8** | 3.7 / 5.8 GB | [`g5500-mx150.md`](perf/g5500-mx150.md#30-新模型2026-12-01) |
+| RK3399（Orange Pi 4 LTS） | **80.8** | **500.9** | **234.9** | **671.9** | **2111.5** | **10322.8** | 2.1 GB | [`rk3399-arm64.md`](perf/rk3399-arm64.md#30-新模型2026-12-01) |
+| Apple M1（CI VM，Metal） | 22.5 / **6.0** | 187.7 / **135.2** | 56.1 / **13.9** | 207.5 / **56.1** | 635.6 / **304.0** | 1668.1 / **315.2** | 1.7 / 2.6 GB | [`apple-m1-metal.md`](perf/apple-m1-metal.md#30-新模型2026-12-01) |
+| WebAssembly（5800X，Edge） | **4.9** | **50.8** | **18.3** | **63.4** | **274.4** | 不支持¹ | — | [`wasm-5800x.md`](perf/wasm-5800x.md#30-新模型2026-12-01) |
+| Snapdragon 8 Gen 3 + Adreno 750 | 尽力支持，未实测² | | | | | | | [`8gen3-adreno750.md`](perf/8gen3-adreno750.md#30-新模型) |
+
+¹ `PP-DocLayoutV3` 在 wasm32 内存上限内编译执行计划时 `OutOfMemoryException`。 ² 与 RK3399 / M1 CPU 同一套 ARM64 NEON 内核和同一 Vulkan 后端，`AndroidBench` 未加入新模型模式。
+
+| 模型 | 测试图（原图 → 模型输入） | 次数 |
+|---|---|---|
+| `tablecls`：`PP-LCNet_x1_0_table_cls` | `table-wired.jpg` 551×132 → 224×224 | 20（G5500 / RK3399 10） |
+| `table`：`SLANet_plus`（结构 token + 单元格框，不含 OCR 合并） | `table-wireless.png` 600×284 → 488×488，42 步解码 | 20（G5500 / RK3399 10） |
+| `rec-v5`：`korean_PP-OCRv5_mobile_rec`（11947 类） | `rec/korean.png` 300×42 → 48×342 | 20（G5500 / RK3399 10） |
+| `seal`：`PP-OCRv4_mobile_seal_det`（只含检测） | `seal.png` 640×640 → 736×736 | 20（G5500 / RK3399 10） |
+| `unwarp`：`UVDoc` | `unwarp.jpg` 1100×708，原尺寸推理 | 20（G5500 / RK3399 10，WASM 5） |
+| `layout`：`PP-DocLayoutV3` | `layout.jpg` 760×865 → 800×800 | 10（G5500 / RK3399 3，M1 5） |
+
+* **与 ONNX Runtime 对比**（5800X，ORT 1.21 只算图、默认线程）：`seal` 51.7 ms、`layout` 618.6 ms，与本库持平；`table` 26.4 ms（本库 1.3×）、`unwarp` 79.6 ms（1.56×）。`tablecls` / `rec-v5` 本库默认线程较少，与 ORT 单线程（4.5 / 20.3 ms）持平或更快。
+* **GPU**：Metal 上全部模型原生执行、无回落，`layout` 是 CPU 的 5.3×。Vulkan 上 `layout` 只快 1.6–2×，GPU 时间约 66 ms（3080 Ti），其余是宿主侧开销，待优化。`seal` / `unwarp` / `layout` / `table` 的 GPU 计划用整图 fp32 存储（印章检测激活值大、GridSample 坐标和运行时索引需要精确），核显（880M）上相对 CPU 的收益因此较小。
+* **内存**：`layout` 工作集明显高于 ORT（约 1 GB）。执行计划 arena 只有 261 MB，主要是 GC 堆增长；`DOTNET_GCHeapHardLimit=0x80000000`（2 GB）时速度不变、峰值降到 2.1 GB。
+
+```bash
+dotnet run --project test/Sdcb.SimdPaddleOCR.Tests -c Release -- --benchmark-v3 layout --engine sharp --count 10 --warmup 1
+node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --model v3-table --count 10   # 模型从 ../SimdPaddleOCR.Models/models 读取
+gh workflow run bench-macos-v3.yml   # M1 CPU + Metal
+```
+
 ## 历史归档（`perf/legacy/`）
 
 * [`docs/perf/legacy/vulkan-uhd770.md`](perf/legacy/vulkan-uhd770.md) — Intel UHD Graphics 770（无协作矩阵核显，v2.0 时期实测归档）

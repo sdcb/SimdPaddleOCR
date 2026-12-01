@@ -51,3 +51,19 @@ node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --workers 4 --model tiny --cou
 node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --workers 4 --model small --count 100
 node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --workers 4 --model medium --count 100
 ```
+
+## 3.0 新模型（2026-12-01）
+
+`node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --model v3-<模型> --count N`：模型从 `../SimdPaddleOCR.Models/models` 经 HTTP 读取（`--models-dir` 可改），测试图来自 `test/assets/v3`，单张图反复推理取中位，1 次预热。Edge headless，WASM AOT + SIMD128。内存为托管堆（`GC.GetTotalMemory`）。
+
+| 模型 | 测试图 | 次数 | 中位 (ms) | 托管堆峰值 (MB) |
+|---|---|---:|---:|---:|
+| 表格分类 `PP-LCNet_x1_0_table_cls` | `table-wired.jpg` 551×132 | 20 | **4.9** | 35 |
+| 表格结构 `SLANet_plus` | `table-wireless.png` 600×284 | 10 | **50.8** | 44 |
+| 多语种识别 `korean_PP-OCRv5_mobile_rec` | `rec/korean.png` 300×42 | 20 | **18.3** | 62 |
+| 印章检测 `PP-OCRv4_mobile_seal_det` | `seal.png` 640×640 | 10 | **63.4** | 41 |
+| 去畸变 `UVDoc` | `unwarp.jpg` 1100×708 | 5 | **274.4** | 144 |
+| 版面分析 `PP-DocLayoutV3` | `layout.jpg` 760×865 | — | 编译执行计划时 `OutOfMemoryException` | — |
+
+* WASM 与同机 x64 CPU 相比：`tablecls` / `seal` 约 1.1×，`rec-v5` / `table` 1.3–1.5×，`unwarp` 2.2×。
+* `PP-DocLayoutV3`（124.5 MB 模型）在 wasm32 的内存上限内编译失败，浏览器里暂不支持。

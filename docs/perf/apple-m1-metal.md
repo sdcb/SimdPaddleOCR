@@ -48,3 +48,20 @@ gh workflow run bench-macos-ab.yml -f baseline=v2.0.0 -f count=100 -f models=tin
 
 # 逐 kernel 剖面（v2.0.0 vs 当前，同一 VM）：推送到 perf/** 分支即触发 .github/workflows/metal-prof.yml
 ```
+
+## 3.0 新模型（2026-12-01）
+
+`--benchmark-v3 <模型> --engine sharp|metal --warmup 1`，单张测试图反复推理取中位延时，调用串行执行，线程数用各入口类的默认值。峰值 WS 为进程工作集峰值。测试图与口径见 [`docs/perf.md`](../perf.md#30-新模型)。主库 `5b2aebc`（SimdOnnx `e953dc2`；除 `table` 外各模型在 `31a3972` / SimdOnnx `278f363` 上测得）。
+
+| 模型 | 测试图（模型输入） | CPU 中位 (ms) | CPU 峰值 WS (MB) | Metal 中位 (ms) | Metal 峰值 WS (MB) |
+|---|---|---:|---:|---:|---:|
+| 表格分类 `PP-LCNet_x1_0_table_cls` | `table-wired.jpg` 551×132（224×224） | 22.5 | 92 | **6.0** | 109 |
+| 表格结构 `SLANet_plus` | `table-wireless.png` 600×284（488×488，42 步解码） | 187.7 | 128 | **135.2** | 133 |
+| 多语种识别 `korean_PP-OCRv5_mobile_rec` | `rec/korean.png` 300×42（48×342，11947 类） | 56.1 | 110 | **13.9** | 122 |
+| 印章检测 `PP-OCRv4_mobile_seal_det` | `seal.png` 640×640（736×736） | 207.5 | 150 | **56.1** | 147 |
+| 去畸变 `UVDoc` | `unwarp.jpg` 1100×708（原尺寸） | 635.6 | 203 | **304.0** | 271 |
+| 版面分析 `PP-DocLayoutV3` | `layout.jpg` 760×865（800×800） | 1668.1 | 1708 | **315.2** | 2584 |
+
+`layout` 测 5 次，其余 20 次。
+
+* 由 [`bench-macos-v3.yml`](../../.github/workflows/bench-macos-v3.yml) 运行（run `46552829222`，`table` 为 `46558602700`），3 vCPU 共享 VM，CPU 数字波动大。Metal 全部原生执行、无回落：`layout` 是 CPU 的 5.3×。

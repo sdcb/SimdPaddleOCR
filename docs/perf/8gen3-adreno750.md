@@ -34,3 +34,7 @@
 # 构建、安装并推送模型与数据集
 .\test\Sdcb.SimdPaddleOCR.AndroidBench\run.ps1 -Build -Install -Push -Bench "--e2e --model tiny --backend vulkan"
 ```
+
+## 3.0 新模型
+
+尽力支持，未实测。新模型走与桌面相同的 NEON CPU 与 Vulkan 代码路径（与 RK3399、M1 CPU 同一套 ARM64 内核），`AndroidBench` 尚未加入新模型模式。

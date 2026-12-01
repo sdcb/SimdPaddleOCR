@@ -81,6 +81,23 @@ public static class Program
         Console.WriteLine($"[WASM] Environment.ProcessorCount: {Environment.ProcessorCount}");
         Console.WriteLine($"[WASM] PackedSimd.IsSupported: {PackedSimd.IsSupported}, PPOCR_DET_THREADS: {Environment.GetEnvironmentVariable("PPOCR_DET_THREADS") ?? "auto"}, Vector.IsHardwareAccelerated: {Vector.IsHardwareAccelerated}, Vector<float>.Count: {Vector<float>.Count}");
 
+        if (modelType.StartsWith("v3-", StringComparison.Ordinal))
+        {
+            using HttpClient v3Http = new HttpClient();
+            if (!string.IsNullOrEmpty(baseUrl)) v3Http.BaseAddress = new Uri(baseUrl);
+            JsonObject v3;
+            try { v3 = await V3Bench.Run(v3Http, modelType.Substring(3), countLimit, warmupCount); }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[v3-bench wasm] {modelType} failed: {ex.GetType().Name}: {ex.Message}");
+                Console.WriteLine(ex.StackTrace);
+                return 1;
+            }
+            using var v3Content = new StringContent(v3.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            await v3Http.PostAsync("/api/save-benchmark?out=" + Uri.EscapeDataString(outPath), v3Content);
+            return 0;
+        }
+
         PaddleOcrModelBundle bundle = modelType switch
         {
             "tiny" => ChineseV6TinyModels.Default,

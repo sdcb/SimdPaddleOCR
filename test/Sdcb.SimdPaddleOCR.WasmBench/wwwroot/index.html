@@ -308,7 +308,7 @@
             logWindow.innerHTML = "";
 
             const workers = document.getElementById('opt-workers').value;
-            const model = document.getElementById('opt-model').value;
+            const model = params.get('model') || document.getElementById('opt-model').value;
             const count = document.getElementById('opt-count').value;
             const out = params.get('out') || `bench-out/wasm-${model}-${workers}w.json`;
 
