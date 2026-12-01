@@ -1,0 +1,50 @@
+name: bench-macos-v3
+
+# 3.0 models (`--benchmark-v3`) on the GitHub macOS ARM64 runner, CPU (NEON) and Metal.
+# Feeds the "3.0 new models" section of docs/perf/apple-m1-metal.md.
+on:
+  workflow_dispatch:
+    inputs:
+      models: { description: 'Models', default: 'tablecls,rec-v5,seal,unwarp,layout,table' }
+      engines: { description: 'Engines', default: 'sharp,metal' }
+      count: { description: 'Runs per model (layout uses a quarter)', default: '20' }
+
+jobs:
+  bench:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: true }
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build test/Sdcb.SimdPaddleOCR.Tests -c Release -r osx-arm64 --no-self-contained -o bin --nologo
+          if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+          chmod +x bin/Sdcb.SimdPaddleOCR.Tests
+          $cpu = (& sysctl -n machdep.cpu.brand_string); $mem = [math]::Round([double](& sysctl -n hw.memsize) / 1GB, 1)
+          Write-Output "::notice title=Benchmark host::cpu=$cpu logicalCpu=$([Environment]::ProcessorCount) memory=$mem GB"
+      - name: Runs
+        shell: pwsh
+        run: |
+          $env:DOTNET_ROOT = Join-Path $HOME '.dotnet'
+          $env:SIMD_OCR_FALLBACK_TRACE = '1'
+          New-Item -ItemType Directory -Force results | Out-Null
+          $help = (& bin/Sdcb.SimdPaddleOCR.Tests --benchmark-v3 2>&1) -join "`n"
+          foreach ($engine in '${{ inputs.engines }}'.Split(',')) {
+            foreach ($model in '${{ inputs.models }}'.Split(',')) {
+              if ($help -notmatch "\b$([regex]::Escape($model))\b") { Write-Output "skip $model (not in this build)"; continue }
+              $n = [int]'${{ inputs.count }}'; if ($model -eq 'layout') { $n = [math]::Max(3, [int]($n / 4)) }
+              & bin/Sdcb.SimdPaddleOCR.Tests --benchmark-v3 $model --engine $engine --count $n --warmup 1 `
+                --assets test/assets/v3 --out "results/$model-$engine.json" 2> "results/$model-$engine.stderr.txt" |
+                Select-String 'v3-bench' | ForEach-Object { Write-Output $_.Line }
+              if ($LASTEXITCODE -ne 0) { Write-Output "::warning::$model $engine exit $LASTEXITCODE" }
+              Select-String -Path "results/$model-$engine.stderr.txt" -Pattern 'fallback|falls back' | ForEach-Object { Write-Output "::warning::$model $engine $($_.Line)" }
+            }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-macos-v3
+          path: results
