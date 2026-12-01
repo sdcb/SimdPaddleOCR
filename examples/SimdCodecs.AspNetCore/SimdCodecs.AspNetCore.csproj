@@ -25,24 +25,24 @@
     <PackageReference Include="Sdcb.SimdCodecs" Version="2.1.0" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentOrientation" Version="1.0.0" />
   </ItemGroup>
-  <!-- 3.0 extension models (preview, ProGet feed in nuget.config), loaded on first use. -->
+  <!-- 3.0 extension models, loaded on first use. -->
   <ItemGroup>
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV3" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableClassification" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableStructure" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentUnwarping" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.SealDetection" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ArabicV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.CyrillicV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DevanagariV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EastSlavicV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EnglishV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.GreekV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.KoreanV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.LatinV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TamilV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TeluguV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
-    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ThaiV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV3" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableClassification" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableStructure" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentUnwarping" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.SealDetection" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ArabicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.CyrillicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DevanagariV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EastSlavicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EnglishV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.GreekV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.KoreanV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.LatinV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TamilV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TeluguV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ThaiV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\sample.jpg"

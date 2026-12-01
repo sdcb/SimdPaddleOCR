@@ -75,7 +75,7 @@ jobs:
         with: { submodules: true }
       - uses: actions/download-artifact@v8
         with: { name: ocr-dataset, path: dataset }
-      # 3.0 model packages (ProGet preview feed, see nuget.config) are restored once per platform
+      # 3.0 model packages are restored once per platform
       - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages

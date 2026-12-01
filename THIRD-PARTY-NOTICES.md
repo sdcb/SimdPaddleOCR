@@ -31,7 +31,7 @@ respective owners; this project is not endorsed by or affiliated with them.
 
 ## 3.0 model packages
 
-The tests and `examples/SimdCodecs.AspNetCore` reference the `Sdcb.SimdPaddleOCR.Models.*` 3.0 preview
+The tests and `examples/SimdCodecs.AspNetCore` reference the `Sdcb.SimdPaddleOCR.Models.*` 3.0
 packages built in <https://github.com/sdcb/SimdPaddleOCR.Models>. They embed PaddlePaddle models, marked
 Apache-2.0 upstream (Copyright (c) PaddlePaddle Authors), with their official `inference.yml` and
 dictionaries:

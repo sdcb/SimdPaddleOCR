@@ -10,8 +10,8 @@
     <SdcbSimdPaddleOCRModelsChineseV6TinyVersion Condition="'$(SdcbSimdPaddleOCRModelsChineseV6TinyVersion)' == ''">1.0.1</SdcbSimdPaddleOCRModelsChineseV6TinyVersion>
     <SdcbSimdPaddleOCRModelsChineseV6SmallVersion Condition="'$(SdcbSimdPaddleOCRModelsChineseV6SmallVersion)' == ''">1.0.0</SdcbSimdPaddleOCRModelsChineseV6SmallVersion>
     <SdcbSimdPaddleOCRModelsChineseV6MediumVersion Condition="'$(SdcbSimdPaddleOCRModelsChineseV6MediumVersion)' == ''">1.0.0</SdcbSimdPaddleOCRModelsChineseV6MediumVersion>
-    <!-- 3.0 extension models (sdcb/SimdPaddleOCR.Models, ProGet preview feed; see nuget.config), used by tests / examples. -->
-    <SdcbSimdPaddleOCRModelsV3PreviewVersion Condition="'$(SdcbSimdPaddleOCRModelsV3PreviewVersion)' == ''">1.0.0-preview.1</SdcbSimdPaddleOCRModelsV3PreviewVersion>
+    <!-- 3.0 extension models (sdcb/SimdPaddleOCR.Models), used by tests / examples. -->
+    <SdcbSimdPaddleOCRModelsV3Version Condition="'$(SdcbSimdPaddleOCRModelsV3Version)' == ''">1.0.0</SdcbSimdPaddleOCRModelsV3Version>
   </PropertyGroup>
 
   <!--

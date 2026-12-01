@@ -109,22 +109,22 @@ finally
 | `Sdcb.SimdPaddleOCR.Models.ChineseV6Medium`     | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium)         | PP-OCRv6 medium; `ChineseV6MediumModels.Default`                                                      |
 | `Sdcb.SimdPaddleOCR.Models.TextLineOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TextLineOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TextLineOrientation) | PP-LCNet text-line orientation CLS, transitively referenced by the three Chinese model packages       |
 | `Sdcb.SimdPaddleOCR.Models.DocumentOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocumentOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocumentOrientation) | Page orientation, PP-LCNet_x1_0_doc_ori ([SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)) |
-| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Layout analysis, PP-DocLayoutV3 |
-| `Sdcb.SimdPaddleOCR.Models.TableClassification` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Table classification, PP-LCNet_x1_0_table_cls |
-| `Sdcb.SimdPaddleOCR.Models.TableStructure` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Table structure, SLANet_plus |
-| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Document unwarping, UVDoc |
-| `Sdcb.SimdPaddleOCR.Models.SealDetection` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Seal text detection, PP-OCRv4_mobile_seal_det |
-| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Korean recognition |
-| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 East Slavic recognition |
-| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Cyrillic recognition |
-| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Arabic-script recognition |
-| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Thai recognition |
-| `Sdcb.SimdPaddleOCR.Models.GreekV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Greek recognition |
-| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Devanagari recognition |
-| `Sdcb.SimdPaddleOCR.Models.TamilV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Tamil recognition |
-| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Telugu recognition |
-| `Sdcb.SimdPaddleOCR.Models.LatinV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Latin-script recognition |
-| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 English recognition |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | `1.0.0` | Layout analysis, PP-DocLayoutV3 |
+| `Sdcb.SimdPaddleOCR.Models.TableClassification` | `1.0.0` | Table classification, PP-LCNet_x1_0_table_cls |
+| `Sdcb.SimdPaddleOCR.Models.TableStructure` | `1.0.0` | Table structure, SLANet_plus |
+| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | `1.0.0` | Document unwarping, UVDoc |
+| `Sdcb.SimdPaddleOCR.Models.SealDetection` | `1.0.0` | Seal text detection, PP-OCRv4_mobile_seal_det |
+| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `1.0.0` | PP-OCRv5 Korean recognition |
+| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `1.0.0` | PP-OCRv5 East Slavic recognition |
+| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `1.0.0` | PP-OCRv5 Cyrillic recognition |
+| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `1.0.0` | PP-OCRv5 Arabic-script recognition |
+| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `1.0.0` | PP-OCRv5 Thai recognition |
+| `Sdcb.SimdPaddleOCR.Models.GreekV5` | `1.0.0` | PP-OCRv5 Greek recognition |
+| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `1.0.0` | PP-OCRv5 Devanagari recognition |
+| `Sdcb.SimdPaddleOCR.Models.TamilV5` | `1.0.0` | PP-OCRv5 Tamil recognition |
+| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `1.0.0` | PP-OCRv5 Telugu recognition |
+| `Sdcb.SimdPaddleOCR.Models.LatinV5` | `1.0.0` | PP-OCRv5 Latin-script recognition |
+| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `1.0.0` | PP-OCRv5 English recognition |
 
 Each `IPaddleOcrModelProvider` exposes `Name`, `Kind`, `Format`, language and version metadata, plus `OpenRead()` / `OpenReadAsync()`. A full OCR set is a `PaddleOcrModelBundle` (DET, REC, dictionary, and optional CLS). The current language code is `zh`. The 3.0 preview packages (layout, tables, unwarping, seals, PP-OCRv5 languages) do not implement `IPaddleOcrModelProvider`; they expose `Stream` entry points such as `OpenRead()`, see [3.0 document understanding and multilingual recognition](#30-document-understanding-and-multilingual-recognition-preview). Individual models can also be consumed by other inference implementations, for example `ChineseV6TinyModel.Detection.OpenReadAsync()`. `PaddleOcrDetector`, `PaddleOcrClassifier`, `PaddleOcrRecognizer`, `PaddleOcrDocumentOrientationClassifier`, and `PaddleOcrAll` all accept Stream load entry points; after parsing they do not keep the full raw ONNX bytes.
 
@@ -224,8 +224,6 @@ It is a separate step, not part of `PaddleOcrAll`; a 500×500 image takes about 
 ## 3.0 document understanding and multilingual recognition (preview)
 
 3.0 adds six model families. All of them load PaddlePaddle's official ONNX exports **as they are** (no onnxsim, no pinned input shapes); the model packages live in [SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models). Like page orientation, they are standalone entry points and not part of `PaddleOcrAll`. Every entry point takes interleaved pixels (default `Bgr24`, `stride = 0` for tightly packed rows), is thread-safe, and takes a `Backend` in its options.
-
-> The model packages are `1.0.0-preview.1` and are **only on the ProGet preview feed; they are not on nuget.org yet**. Add `https://proget.starworks.cc:88/nuget/test/v3/index.json` (anonymous read) to your `nuget.config`, as this repository's [`nuget.config`](nuget.config) does.
 
 | Capability | Entry point | Model package | Upstream model | Issue |
 |---|---|---|---|---|

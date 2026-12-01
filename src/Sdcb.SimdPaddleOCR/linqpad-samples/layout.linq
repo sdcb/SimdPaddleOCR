@@ -1,6 +1,6 @@
 <Query Kind="Program">
   <NuGetReference>Sdcb.SimdPaddleOCR</NuGetReference>
-  <NuGetReference Version="1.0.0-preview.1" Prerelease="true">Sdcb.SimdPaddleOCR.Models.DocLayoutV3</NuGetReference>
+  <NuGetReference>Sdcb.SimdPaddleOCR.Models.DocLayoutV3</NuGetReference>
   <NuGetReference Version="2.1.0">Sdcb.SimdCodecs</NuGetReference>
   <Namespace>Sdcb.SimdCodecs</Namespace>
   <Namespace>Sdcb.SimdCodecs.Abstractions</Namespace>
@@ -13,8 +13,6 @@
 
 async Task Main()
 {
-	// The 3.0 model packages are previews on the ProGet feed (not on nuget.org yet): add
-	// https://proget.starworks.cc:88/nuget/test/v3/index.json in LINQPad (F4 > NuGet > Settings > Package sources).
 	using HttpClient http = new();
 	byte[] jpeg = await http.GetByteArrayAsync("https://raw.githubusercontent.com/sdcb/SimdPaddleOCR/main/test/assets/v3/layout.jpg");
 	using PixelBuffer page = ImageCodecs.Decode(jpeg, PixelFormat.Bgr24, new DecodeOptions { ApplyOrientation = true });

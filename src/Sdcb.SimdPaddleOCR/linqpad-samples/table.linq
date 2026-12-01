@@ -1,8 +1,8 @@
 <Query Kind="Program">
   <NuGetReference>Sdcb.SimdPaddleOCR</NuGetReference>
   <NuGetReference>Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny</NuGetReference>
-  <NuGetReference Version="1.0.0-preview.1" Prerelease="true">Sdcb.SimdPaddleOCR.Models.TableClassification</NuGetReference>
-  <NuGetReference Version="1.0.0-preview.1" Prerelease="true">Sdcb.SimdPaddleOCR.Models.TableStructure</NuGetReference>
+  <NuGetReference>Sdcb.SimdPaddleOCR.Models.TableClassification</NuGetReference>
+  <NuGetReference>Sdcb.SimdPaddleOCR.Models.TableStructure</NuGetReference>
   <NuGetReference Version="2.1.0">Sdcb.SimdCodecs</NuGetReference>
   <Namespace>Sdcb.SimdCodecs</Namespace>
   <Namespace>Sdcb.SimdCodecs.Abstractions</Namespace>
@@ -17,8 +17,6 @@
 
 async Task Main()
 {
-	// The 3.0 model packages are previews on the ProGet feed (not on nuget.org yet): add
-	// https://proget.starworks.cc:88/nuget/test/v3/index.json in LINQPad (F4 > NuGet > Settings > Package sources).
 	using HttpClient http = new();
 	byte[] png = await http.GetByteArrayAsync("https://raw.githubusercontent.com/sdcb/SimdPaddleOCR/main/test/assets/v3/table-wireless.png");
 	using PixelBuffer table = ImageCodecs.Decode(png, PixelFormat.Bgr24);
