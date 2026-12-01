@@ -223,8 +223,10 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     {
         IExec e = Exec(Kind.Full);
         if (e.InputCount == 1) return null;
+        // only the other inputs: the run input is replayed from the caller's span, and reading it back out of the
+        // (write-combined) staging window costs a quarter second for an 800 x 800 image
         float[][] extras = new float[e.InputCount][];
-        for (int k = 0; k < extras.Length; k++) extras[k] = e.GetInput(k).ToArray();
+        for (int k = 0; k < extras.Length; k++) extras[k] = k == inputIndex ? [] : e.GetInput(k).ToArray();
         return extras;
     }
 
