@@ -49,6 +49,23 @@ gh workflow run bench-macos-ab.yml -f baseline=v2.0.0 -f count=100 -f models=tin
 # 逐 kernel 剖面（v2.0.0 vs 当前，同一 VM）：推送到 perf/** 分支即触发 .github/workflows/metal-prof.yml
 ```
 
+## 3.0 前后 V6 对比（2026-12-01）
+
+检查 3.0 的引擎改动（加载期化简、常量折叠、多输出、Loop / If、新算子）有没有拖慢 V6。对比 `709710b`（3.0 开工前最后一个提交，SimdOnnx `23fab7d`）和 `main` `27d62df`（SimdOnnx `42b9649`），[`bench-macos-ab.yml`](../../.github/workflows/bench-macos-ab.yml) run `46601941372`（全部模型）和 `46606478882`（`tiny` / `small` Metal 复测），同一 VM 内构建两个版本，同机 ABBA 交替（`709710b → main → main → 709710b`），中位延时取各轮中位的均值。速度比为 `709710b` / `main`，大于 1 表示 `main` 更快。
+
+| 后端 | 模型 | 样本数 | 轮数 | 3.0 前 `709710b` 中位 (ms) | **main `27d62df` 中位 (ms)** | 速度比 | main 吞吐 (img/s) | 峰值 WS 前 → 后 (MB) | 行精确匹配 | CER |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| CPU (NEON, 4w) | `tiny` | 100 | 2 | 200.8 | **169.2** | 1.19× | 5.83 | 716 → 719 | 756 / 1032 | 3.10% |
+| CPU (NEON, 4w) | `small` | 100 | 2 | 608.0 | **620.3** | 0.98× | 1.55 | 974 → 992 | 956 / 1032 | 0.40% |
+| CPU (NEON, 4w) | `medium` | 100 | 2 | 2307.4 | **2193.2** | 1.05× | 0.45 | 1621 → 1607 | 1008 / 1032 | 0.15% |
+| Metal (Paravirtual) | `tiny` | 100 | 4 | 114.6 | **129.8** | 0.88× | 7.09 | 613 → 614 | 754 / 1032 | 3.11% |
+| Metal (Paravirtual) | `small` | 100 | 4 | 190.8 | **205.6** | 0.93× | 4.75 | 698 → 699 | 959 / 1032 | 0.40% |
+| Metal (Paravirtual) | `medium` | 100 | 2 | 475.8 | **471.5** | 1.01× | 2.11 | 1060 → 1060 | 1008 / 1032 | 0.15% |
+
+* **CPU (NEON)** 持平。`tiny` 1.19× 是噪声：`709710b` 两轮为 257 / 144 ms。
+* **Metal 可能有约 5% 的小回退。** 总延时噪声太大（`tiny` 同一版本 91–137 ms），但 4 轮的阶段拆解方向一致：`det_graph` `small` 47.0–51.3 → 49.0–55.5 ms、`tiny` 27.3–32.0 → 31.7–45.0 ms，`rec_graph` 也略慢。3.0 期间 Metal 后端改过 Slice 寻址（4 维 → 最多 6 维）并合并过 `elem.metal`，尚未定位，需要用 `metal-prof.yml` 做逐 kernel 剖面。`medium` 持平（1.01×）。
+* 两个版本输出逐行一致（数据集为 CI 现场生成，1032 行）。
+
 ## 3.0 新模型（2026-12-01）
 
 `--benchmark-v3 <模型> --engine sharp|metal --warmup 1`，单张测试图反复推理取中位延时，调用串行执行，线程数用各入口类的默认值。峰值 WS 为进程工作集峰值。测试图与口径见 [`docs/perf.md`](../perf.md#30-新模型)。主库 `5b2aebc`（SimdOnnx `e953dc2`；除 `table` 外各模型在 `31a3972` / SimdOnnx `278f363` 上测得；`layout` 行为 `3d7a654` / SimdOnnx `42b9649` 重测）。

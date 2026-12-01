@@ -8,23 +8,24 @@
 
 ## 各平台报告
 
-`main` (`76f210c`) 中位延时，4 Workers；括号内为同机 ABBA 交替实测的 `v2.0.0 → main` 速度比，峰值 WS 为 `tiny` 整轮进程工作集峰值（WASM 为托管堆）。
+`main` (`27d62df`) 中位延时，4 Workers，2026-12-01 实测；括号内为同机 ABBA 交替实测的 `709710b → main` 速度比（`709710b` 为 3.0 开工前最后一个提交，用于检查 3.0 引擎改动对 V6 的影响），峰值 WS 为 `tiny` 整轮进程工作集峰值（WASM 为托管堆）。与 `v2.0.0` 的对比（2026-11-28，`76f210c`）保留在各平台报告的第一节。
 
 | 平台 | CPU / GPU | 后端 | `tiny` 中位 | `small` 中位 | `medium` 中位 | `tiny` 峰值 WS（CPU / GPU） | 详细报告 |
 |---|---|---|---:|---:|---:|---:|---|
-| Windows x64（独显） | Ryzen 7 5800X + RTX 3080 Ti | CPU (AVX2) / Vulkan | 43.5 / **16.3 ms**（1.09× / 1.13×） | 113.3 / **30.5 ms**（1.28× / 1.17×） | 498.0 / **42.0 ms**（1.07× / 1.08×） | 525 / 623 MB | [`docs/perf/5800x-rtx3080ti.md`](perf/5800x-rtx3080ti.md) |
-| Windows x64（独显） | Ryzen 9 5950X + Intel Arc B580 | CPU (AVX2) / Vulkan | 68.2 / **23.3 ms**（0.98× / 0.97×） | 151.0 / **35.3 ms**（1.42× / 0.99×） | 482.4 / **51.3 ms**（1.12× / 1.10×） | 533 / 571 MB | [`docs/perf/5950x-b580.md`](perf/5950x-b580.md) |
-| Windows x64（笔记本核显） | Ryzen AI 9 H 365 (Zen 5) + Radeon 880M | CPU (AVX-512) / Vulkan | 61.7 / **32.1 ms**（1.04× / 0.94×） | 174.0 / **51.2 ms**（1.23× / 0.97×） | 764.4 / **117.9 ms**（1.05× / 1.07×） | 517 / 832 MB | [`docs/perf/ai9-h365-880m.md`](perf/ai9-h365-880m.md) |
-| Windows x64（无 AVX / 入门独显） | Pentium Gold G5500 (SSE4.2) + GeForce MX150 | CPU (SSE4.2) / Vulkan | 384.9 / **273.3 ms**（1.18× / 2.61×） | 1388.2 / **747.4 ms**（1.27× / 4.21×）¹ | 6421.3 / **2757.0 ms**（1.09× / 2.76×）¹ | 492 / 616 MB | [`docs/perf/g5500-mx150.md`](perf/g5500-mx150.md) |
-| Android 16 ARM64（手机） | Snapdragon 8 Gen 3 + Adreno 750 | CPU (NEON) / Vulkan | 160.6 / **105.3 ms**（1.20× / 1.15×） | 525.4 / **189.8 ms**（1.22× / 1.19×） | 2839.6 / **812.0 ms**（1.04× / 1.35×²） | 919 / 814 MB | [`docs/perf/8gen3-adreno750.md`](perf/8gen3-adreno750.md) |
-| Linux ARM64（开发板） | Rockchip RK3399（Orange Pi 4 LTS） | CPU (NEON, 4w) | **1039.2 ms**（1.11×） | **3720.5 ms**（1.38×）¹ | **15243.6 ms**（1.00×）¹ | 524 MB | [`docs/perf/rk3399-arm64.md`](perf/rk3399-arm64.md) |
-| macOS ARM64（CI VM） | Apple M1（Paravirt Metal） | CPU (NEON) / Metal | 171.0 / **100.3 ms**（1.26× / 0.95×） | 496.5 / **179.8 ms**（1.22× / 0.80×） | 1960.9 / **470.2 ms**（1.06× / 0.93×） | 711 / 612 MB | [`docs/perf/apple-m1-metal.md`](perf/apple-m1-metal.md) |
-| WebAssembly（浏览器） | Ryzen 7 5800X（Edge） | WASM SIMD128 (`PackedSimd`) + AOT | **92.9 ms**（1.26×） | **274.8 ms**（1.61×） | **1323.7 ms**（1.31×） | 85 MB（托管堆） | [`docs/perf/wasm-5800x.md`](perf/wasm-5800x.md) |
+| Windows x64（独显） | Ryzen 7 5800X + RTX 3080 Ti | CPU (AVX2) / Vulkan | 43.4 / **16.4 ms**（1.06× / 1.07×） | 110.8 / **33.7 ms**（1.02× / 0.98×） | 496.3 / **41.6 ms**（1.02× / 0.98×） | 529 / 624 MB | [`docs/perf/5800x-rtx3080ti.md`](perf/5800x-rtx3080ti.md) |
+| Windows x64（独显） | Ryzen 9 5950X + Intel Arc B580 | CPU (AVX2) / Vulkan | 60.0 / **21.4 ms**（1.01× / 1.00×） | 131.6 / **32.1 ms**（1.02× / 1.00×） | 478.7 / **52.8 ms**（1.04× / 0.98×） | 534 / 574 MB | [`docs/perf/5950x-b580.md`](perf/5950x-b580.md) |
+| Windows x64（笔记本核显） | Ryzen AI 9 H 365 (Zen 5) + Radeon 880M | CPU (AVX-512) / Vulkan | 59.0 / **30.0 ms**（0.98× / 0.99×） | 167.8 / **52.6 ms**（1.01× / 1.00×） | 722.3 / **121.7 ms**（1.01× / 1.03×） | 522 / 862 MB | [`docs/perf/ai9-h365-880m.md`](perf/ai9-h365-880m.md) |
+| Windows x64（无 AVX / 入门独显） | Pentium Gold G5500 (SSE4.2) + GeForce MX150 | CPU (SSE4.2) / Vulkan | 383.8 / **268.6 ms**（0.98× / 1.00×） | 1440.1 / **747.1 ms**（0.99× / 1.04×）¹ | 7339.6 / **2758.0 ms**（0.98× / 1.00×）¹ | 494 / 618 MB | [`docs/perf/g5500-mx150.md`](perf/g5500-mx150.md) |
+| Android 16 ARM64（手机） | Snapdragon 8 Gen 3 + Adreno 750 | CPU (NEON) / Vulkan | 160.6 / **105.3 ms**³ | 525.4 / **189.8 ms**³ | 2839.6 / **812.0 ms**²³ | 919 / 814 MB³ | [`docs/perf/8gen3-adreno750.md`](perf/8gen3-adreno750.md) |
+| Linux ARM64（开发板） | Rockchip RK3399（Orange Pi 4 LTS） | CPU (NEON, 4w) | **1062.7 ms**（0.99×） | **3854.3 ms**（1.00×）¹ | **15858.3 ms**（1.01×）¹ | 534 MB | [`docs/perf/rk3399-arm64.md`](perf/rk3399-arm64.md) |
+| macOS ARM64（CI VM） | Apple M1（Paravirt Metal） | CPU (NEON) / Metal | 169.2 / **129.8 ms**（1.19× / 0.88×）⁴ | 620.3 / **205.6 ms**（0.98× / 0.93×）⁴ | 2193.2 / **471.5 ms**（1.05× / 1.01×） | 719 / 614 MB | [`docs/perf/apple-m1-metal.md`](perf/apple-m1-metal.md) |
+| WebAssembly（浏览器） | Ryzen 7 5800X（Edge） | WASM SIMD128 (`PackedSimd`) + AOT | **97.6 ms**（1.00×） | **277.6 ms**（1.00×） | **1374.2 ms**（1.00×） | 85 MB（托管堆，`76f210c`） | [`docs/perf/wasm-5800x.md`](perf/wasm-5800x.md) |
 
-¹ `small` 25 张、`medium` 6 张。 ² 手机 `medium` 处于 thermal=3 降频，轮间波动大。
+¹ `small` 25 张、`medium` 6 张。 ² 手机 `medium` 处于 thermal=3 降频，轮间波动大。 ³ 手机未重测，为 2026-11-28 `76f210c` 的数据（当时相对 `v2.0.0` 为 1.20× / 1.15×、1.22× / 1.19×、1.04× / 1.35×）。 ⁴ CI VM 噪声大，同一版本两轮可差 20–50%；CPU `tiny` 1.19× 是噪声，Metal `tiny` / `small` 跑了 4 轮，见下文。
 
 * **精度**（官方 `evaluate.py` 口径，本地 `dataset/` 100 张 / 1036 行，`main` CPU 输出在 AVX2 / AVX-512 / SSE4.2 / NEON / WASM 上逐字一致）：`tiny` 753（CER 2.62%）、`small` **954**（0.58%）、`medium` **1014**（0.31%）。`small` / `medium` 自本版起默认 `UnclipRatio` 1.6（`tiny` 保持 1.4），相对 1.4 多对 20 / 16 行，且延时下降 2–5%。
 * **Metal**：共享引擎的 Metal 路径曾明显慢于 `v2.0.0`（0.50–0.72×，峰值内存约翻倍）。`f99df67` 修复后为 0.80–0.95×，内存与 `v2.0.0` 相当，详见 M1 报告。
+* **3.0 前后**：x64（AVX2 / AVX-512 / SSE4.2）、ARM64 NEON、WASM 的 CPU 路径和 Vulkan 全部持平（0.98–1.07×，在轮间波动范围内），输出逐行一致。Metal 的 `tiny` / `small` 可能有约 5% 的小回退：总延时噪声太大，但 4 轮的 `det_graph` 方向一致地变慢，尚未定位，详见 [M1 报告](perf/apple-m1-metal.md#30-前后-v6-对比2026-12-01)。
 
 ## 3.0 新模型
 

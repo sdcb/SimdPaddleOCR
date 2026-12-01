@@ -52,6 +52,20 @@ node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --workers 4 --model small --co
 node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --workers 4 --model medium --count 100
 ```
 
+## 3.0 前后 V6 对比（2026-12-01）
+
+检查 3.0 的引擎改动（加载期化简、常量折叠、多输出、Loop / If、新算子）有没有拖慢 V6。对比 `709710b`（3.0 开工前最后一个提交，SimdOnnx `23fab7d`）和 `main` `27d62df`（SimdOnnx `42b9649`），两边各自 AOT 发布 `WasmBench`，口径与第 1 节相同，同机 ABBA 交替（`709710b → main → main → 709710b`），中位延时取两轮中位的均值。速度比为 `709710b` / `main`，大于 1 表示 `main` 更快。
+
+| 后端 | 模型 | 样本数 | 轮数 | 3.0 前 `709710b` 中位 (ms) | **main `27d62df` 中位 (ms)** | 速度比 | main 吞吐 (img/s) | 托管堆峰值 前 → 后 (MB) | 行精确匹配 | CER |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| WASM SIMD128 (4 Workers) | `tiny` | 100 | 2 | 97.2 | **97.6** | 1.00× | 10.36 | — | 753 / 1036 | 2.62% |
+| WASM SIMD128 (4 Workers) | `small` | 100 | 2 | 276.3 | **277.6** | 1.00× | 3.67 | — | 954 / 1036 | 0.58% |
+| WASM SIMD128 (4 Workers) | `medium` | 100 | 2 | 1372.5 | **1374.2** | 1.00× | 0.75 | — | 1014 / 1036 | 0.31% |
+
+* 三档都持平（1.00×），两轮之间差别在 2% 以内。两个版本输出逐行一致，也与桌面 CPU 一致。
+* 本次报告 JSON 不含托管堆数据，内存列留空。
+* 一次 `709710b` `medium` 运行在模型加载后卡住（headless Edge 无输出），重跑正常，属偶发，与版本无关。
+
 ## 3.0 新模型（2026-12-01）
 
 `node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --model v3-<模型> --count N`：模型从 `../SimdPaddleOCR.Models/models` 经 HTTP 读取（`--models-dir` 可改），测试图来自 `test/assets/v3`，单张图反复推理取中位，1 次预热。Edge headless，WASM AOT + SIMD128。内存为托管堆（`GC.GetTotalMemory`）。
