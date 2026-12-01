@@ -63,7 +63,7 @@ node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --workers 4 --model medium --c
 | 多语种识别 `korean_PP-OCRv5_mobile_rec` | `rec/korean.png` 300×42 | 20 | **18.3** | 62 |
 | 印章检测 `PP-OCRv4_mobile_seal_det` | `seal.png` 640×640 | 10 | **63.4** | 41 |
 | 去畸变 `UVDoc` | `unwarp.jpg` 1100×708 | 5 | **274.4** | 144 |
-| 版面分析 `PP-DocLayoutV3` | `layout.jpg` 760×865 | — | 编译执行计划时 `OutOfMemoryException` | — |
+| 版面分析 `PP-DocLayoutV3` | `layout.jpg` 760×865 | 5 | **1538.3** | 798 |
 
 * WASM 与同机 x64 CPU 相比：`tablecls` / `seal` 约 1.1×，`rec-v5` / `table` 1.3–1.5×，`unwarp` 2.2×。
-* `PP-DocLayoutV3`（124.5 MB 模型）在 wasm32 的内存上限内编译失败，浏览器里暂不支持。
+* `PP-DocLayoutV3`（124.5 MB 模型）约为同机 x64 CPU 的 2.5×。`bed5068`（SimdOnnx `ebcd37a`）之前编译执行计划时 `OutOfMemoryException`：大常量广播被折叠成数 GB 的常量，现在保留为运行时算子。
