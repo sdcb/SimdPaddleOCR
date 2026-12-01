@@ -17,6 +17,43 @@ public sealed class OcrServerOptions
     public bool UseDirectionClassification { get; set; } = true;
     public bool DefaultDocumentOrientation { get; set; }
     public bool PreloadDocumentOrientation { get; set; }
+    public string? PreloadExtensions { get; set; }
+    public string? DefaultLanguage { get; set; }
+
+    public string? GetNormalizedDefaultLanguage()
+    {
+        if (string.IsNullOrWhiteSpace(DefaultLanguage))
+            return null;
+        return ExtensionModels.TryNormalizeLanguage(DefaultLanguage, out string name)
+            ? name
+            : throw new InvalidOperationException(
+                $"Invalid OCR:DefaultLanguage '{DefaultLanguage}'. Allowed values: {string.Join(", ", ExtensionModels.Languages)}.");
+    }
+
+    public string[] ResolvePreloadExtensions()
+    {
+        if (string.IsNullOrWhiteSpace(PreloadExtensions))
+            return [];
+
+        string[] all = [.. ExtensionModels.Stages, .. ExtensionModels.Languages];
+        string[] tokens = PreloadExtensions.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Any(t => t.Equals("all", StringComparison.OrdinalIgnoreCase)))
+            return all;
+
+        List<string> names = [];
+        foreach (string token in tokens)
+        {
+            string name = token.ToLowerInvariant();
+            if (!all.Contains(name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Invalid entry '{token}' in OCR:PreloadExtensions. Allowed values: {string.Join(", ", all)}, all.");
+            }
+            if (!names.Contains(name, StringComparer.Ordinal))
+                names.Add(name);
+        }
+        return [.. names];
+    }
 
     public string GetNormalizedDefaultModel() =>
         OcrEngine.TryNormalizeModel(DefaultModel, OcrEngine.DefaultModelName, out string normalized)

@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ContainerLabel Include="org.opencontainers.image.title" Value="Sdcb.SimdPaddleOCR" />
-    <ContainerLabel Include="org.opencontainers.image.description" Value="Pure C# PP-OCRv6 HTTP API and Web UI powered by Sdcb.SimdPaddleOCR and Sdcb.SimdCodecs" />
+    <ContainerLabel Include="org.opencontainers.image.description" Value="Pure C# PP-OCRv6 HTTP API and Web UI powered by Sdcb.SimdPaddleOCR and Sdcb.SimdCodecs, with layout analysis, table recognition, document unwarping, seal text and PP-OCRv5 multilingual recognition" />
     <ContainerLabel Include="org.opencontainers.image.source" Value="https://github.com/sdcb/SimdPaddleOCR" />
     <ContainerLabel Include="org.opencontainers.image.licenses" Value="Apache-2.0" />
   </ItemGroup>
@@ -24,6 +24,25 @@
     <PackageReference Include="Scalar.AspNetCore" Version="2.16.18" />
     <PackageReference Include="Sdcb.SimdCodecs" Version="2.1.0" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentOrientation" Version="1.0.0" />
+  </ItemGroup>
+  <!-- 3.0 extension models (preview, ProGet feed in nuget.config), loaded on first use. -->
+  <ItemGroup>
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV3" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableClassification" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableStructure" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentUnwarping" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.SealDetection" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ArabicV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.CyrillicV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DevanagariV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EastSlavicV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EnglishV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.GreekV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.KoreanV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.LatinV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TamilV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TeluguV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ThaiV5" Version="$(SdcbSimdPaddleOCRModelsV3PreviewVersion)" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\sample.jpg"

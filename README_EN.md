@@ -108,8 +108,25 @@ finally
 | `Sdcb.SimdPaddleOCR.Models.ChineseV6Small`      | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ChineseV6Small.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ChineseV6Small)           | PP-OCRv6 small; `ChineseV6SmallModels.Default`                                                        |
 | `Sdcb.SimdPaddleOCR.Models.ChineseV6Medium`     | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium)         | PP-OCRv6 medium; `ChineseV6MediumModels.Default`                                                      |
 | `Sdcb.SimdPaddleOCR.Models.TextLineOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TextLineOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TextLineOrientation) | PP-LCNet text-line orientation CLS, transitively referenced by the three Chinese model packages       |
+| `Sdcb.SimdPaddleOCR.Models.DocumentOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocumentOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocumentOrientation) | Page orientation, PP-LCNet_x1_0_doc_ori ([SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)) |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Layout analysis, PP-DocLayoutV3 |
+| `Sdcb.SimdPaddleOCR.Models.TableClassification` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Table classification, PP-LCNet_x1_0_table_cls |
+| `Sdcb.SimdPaddleOCR.Models.TableStructure` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Table structure, SLANet_plus |
+| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Document unwarping, UVDoc |
+| `Sdcb.SimdPaddleOCR.Models.SealDetection` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | Seal text detection, PP-OCRv4_mobile_seal_det |
+| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Korean recognition |
+| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 East Slavic recognition |
+| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Cyrillic recognition |
+| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Arabic-script recognition |
+| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Thai recognition |
+| `Sdcb.SimdPaddleOCR.Models.GreekV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Greek recognition |
+| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Devanagari recognition |
+| `Sdcb.SimdPaddleOCR.Models.TamilV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Tamil recognition |
+| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Telugu recognition |
+| `Sdcb.SimdPaddleOCR.Models.LatinV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 Latin-script recognition |
+| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `1.0.0-preview.1` (ProGet preview feed, not on nuget.org yet) | PP-OCRv5 English recognition |
 
-Each `IPaddleOcrModelProvider` exposes `Name`, `Kind`, `Format`, language and version metadata, plus `OpenRead()` / `OpenReadAsync()`. A full OCR set is a `PaddleOcrModelBundle` (DET, REC, dictionary, and optional CLS). The current language code is `zh`. Individual models can also be consumed by other inference implementations, for example `ChineseV6TinyModel.Detection.OpenReadAsync()`. `PaddleOcrDetector`, `PaddleOcrClassifier`, `PaddleOcrRecognizer`, `PaddleOcrDocumentOrientationClassifier`, and `PaddleOcrAll` all accept Stream load entry points; after parsing they do not keep the full raw ONNX bytes.
+Each `IPaddleOcrModelProvider` exposes `Name`, `Kind`, `Format`, language and version metadata, plus `OpenRead()` / `OpenReadAsync()`. A full OCR set is a `PaddleOcrModelBundle` (DET, REC, dictionary, and optional CLS). The current language code is `zh`. The 3.0 preview packages (layout, tables, unwarping, seals, PP-OCRv5 languages) do not implement `IPaddleOcrModelProvider`; they expose `Stream` entry points such as `OpenRead()`, see [3.0 document understanding and multilingual recognition](#30-document-understanding-and-multilingual-recognition-preview). Individual models can also be consumed by other inference implementations, for example `ChineseV6TinyModel.Detection.OpenReadAsync()`. `PaddleOcrDetector`, `PaddleOcrClassifier`, `PaddleOcrRecognizer`, `PaddleOcrDocumentOrientationClassifier`, and `PaddleOcrAll` all accept Stream load entry points; after parsing they do not keep the full raw ONNX bytes.
 
 ## Local models
 
@@ -204,6 +221,135 @@ PaddleOcrLine[] lines = [.. result.Lines.Select(l => PaddleOcrDocumentRotation.T
 ```
 
 It is a separate step, not part of `PaddleOcrAll`; a 500×500 image takes about 3 ms on the CPU. Thanks to [@hnlyf168](https://github.com/hnlyf168) for the implementation in [#32](https://github.com/sdcb/SimdPaddleOCR/pull/32).
+## 3.0 document understanding and multilingual recognition (preview)
+
+3.0 adds six model families. All of them load PaddlePaddle's official ONNX exports **as they are** (no onnxsim, no pinned input shapes); the model packages live in [SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models). Like page orientation, they are standalone entry points and not part of `PaddleOcrAll`. Every entry point takes interleaved pixels (default `Bgr24`, `stride = 0` for tightly packed rows), is thread-safe, and takes a `Backend` in its options.
+
+> The model packages are `1.0.0-preview.1` and are **only on the ProGet preview feed; they are not on nuget.org yet**. Add `https://proget.starworks.cc:88/nuget/test/v3/index.json` (anonymous read) to your `nuget.config`, as this repository's [`nuget.config`](nuget.config) does.
+
+| Capability | Entry point | Model package | Upstream model | Issue |
+|---|---|---|---|---|
+| Layout analysis (25 region classes + reading order) | `PaddleOcrLayoutDetector` | `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` (124.5 MB) | `PP-DocLayoutV3` | [#43](https://github.com/sdcb/SimdPaddleOCR/issues/43) |
+| Multilingual text-line recognition | `PaddleOcrRecognizer` | `Sdcb.SimdPaddleOCR.Models.*V5` (table below) | `*_PP-OCRv5_mobile_rec` | [#44](https://github.com/sdcb/SimdPaddleOCR/issues/44) |
+| Table classification (wired / wireless) | `PaddleOcrTableClassifier` | `Sdcb.SimdPaddleOCR.Models.TableClassification` (6.5 MB) | `PP-LCNet_x1_0_table_cls` | [#45](https://github.com/sdcb/SimdPaddleOCR/issues/45) |
+| Table structure (HTML + cell boxes) | `PaddleOcrTableStructureRecognizer` + `PaddleOcrTableRecognition.Merge` | `Sdcb.SimdPaddleOCR.Models.TableStructure` (7.4 MB) | `SLANet_plus` | [#46](https://github.com/sdcb/SimdPaddleOCR/issues/46) |
+| Document unwarping | `PaddleOcrDocumentUnwarper` | `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` (30.2 MB) | `UVDoc` | [#47](https://github.com/sdcb/SimdPaddleOCR/issues/47) |
+| Seal (stamp) text detection and recognition | `PaddleOcrSealDetector` + `PaddleOcrSealRecognition` | `Sdcb.SimdPaddleOCR.Models.SealDetection` (4.5 MB) | `PP-OCRv4_mobile_seal_det` (exported with paddle2onnx) | [#48](https://github.com/sdcb/SimdPaddleOCR/issues/48) |
+
+Pre- and post-processing are ported from PaddleX 3.7 and checked against PaddleX's own output (`test/assets/v3/goldens/`).
+
+### Layout analysis
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.DocLayoutV3;
+
+using var layout = new PaddleOcrLayoutDetector(DocLayoutV3Model.OpenRead());
+foreach (PaddleOcrLayoutRegion r in layout.Detect(bgr, width, height))
+    Console.WriteLine($"{r.Order?.ToString() ?? "-"} {r.Label} {r.Score:F2} [{r.X1},{r.Y1},{r.X2},{r.Y2}]");
+// r.Polygon: outline from the region mask; r.Order: 1-based reading order (null for titles, tables, images, headers, footers, ...)
+```
+
+The page is resized to 800×800 without keeping the aspect ratio. Layout keeps about 1 GB resident; about 600 ms per page on a 5800X CPU and 53 ms on an RTX 3080 Ti (Vulkan).
+
+### Tables (classify → structure → merge with OCR)
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.TableClassification;
+using Sdcb.SimdPaddleOCR.Models.TableStructure;
+
+using PaddleOcrAll ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default);
+using var tableCls = new PaddleOcrTableClassifier(TableClassificationModel.OpenRead());
+using var structure = new PaddleOcrTableStructureRecognizer(TableStructureModel.OpenRead(), TableStructureModel.ReadDictionary());
+
+// table: a table crop (find the table regions with layout analysis first)
+PaddleOcrTableClassification kind = tableCls.Classify(table, tw, th);          // Wired / Wireless
+PaddleOcrTableStructure s = structure.Recognize(table, tw, th);                // HTML structure tokens + cell boxes
+PaddleOcrTableText[] lines = [.. ocr.Run(table, tw, th).Lines.Select(l => new PaddleOcrTableText(
+    Math.Min(l.Box.X1, l.Box.X4), Math.Min(l.Box.Y1, l.Box.Y2),
+    Math.Max(l.Box.X2, l.Box.X3), Math.Max(l.Box.Y3, l.Box.Y4), l.Text))];
+string html = PaddleOcrTableRecognition.Merge(s, lines, 0, 0, tw, th);         // complete HTML table
+```
+
+`Merge` follows PaddleX: each OCR line goes to the cell with the highest IoU. SLANet's autoregressive decoder (an ONNX `Loop`) runs natively inside the engine on CPU, Vulkan and Metal.
+
+### Document unwarping
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
+
+using var unwarper = new PaddleOcrDocumentUnwarper(DocumentUnwarpingModel.OpenRead());
+byte[] flat = unwarper.Unwarp(photo, width, height);   // same size and pixel format (Bgr24 by default)
+PaddleOcrResult result = ocr.Run(flat, width, height);
+```
+
+Runs at full resolution, up to 16M pixels by default (`PaddleOcrDocumentUnwarperOptions.MaxImagePixels`). For phone photos of documents: orientation → unwarping → OCR.
+
+### Seal text
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.SealDetection;
+
+using PaddleOcrModelSet models = PaddleOcrModelSet.Load(ChineseV6MediumModels.Default);
+using var recognizer = new PaddleOcrRecognizer(models.RecognitionModel, models.DictionaryUtf8.Span);
+using var detector = new PaddleOcrSealDetector(SealDetectionModel.OpenRead());
+var seal = new PaddleOcrSealRecognition(detector, recognizer);       // borrows both, does not dispose them
+foreach (PaddleOcrSealLine line in seal.Run(bgr, width, height))
+    Console.WriteLine($"{line.Text} ({line.Score:F2})");
+```
+
+Detection returns polygons; curved text is unrolled segment by segment into a horizontal strip (as PaddleX's `AutoRectifier` does) and then recognized. `detector.Detect` and `PaddleOcrSealDetector.Rectify` are available separately.
+
+### Multilingual recognition (PP-OCRv5)
+
+PP-OCRv6 reads Chinese, English, Japanese (not in tiny) and dozens of Latin-script languages, but not Korean, Russian, Arabic and others. The v5 language packages ship the recognition model and dictionary only; use them for single lines, or pair them with a v6 detector for whole pages:
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.ArabicV5;
+using Sdcb.SimdPaddleOCR.Models.KoreanV5;
+
+using var korean = new PaddleOcrRecognizer(KoreanV5Model.OpenRead(), KoreanV5Model.OpenDictionary());
+Console.WriteLine(korean.Recognize(lineImage, lw, lh).Text);
+
+// Arabic: the dictionary has right-to-left letters, so the default Bidi = Auto returns logical order (as PaddleX does)
+using var arabic = new PaddleOcrRecognizer(ArabicV5Model.OpenRead(), ArabicV5Model.OpenDictionary());
+Console.WriteLine(arabic.Recognize(lineImage, lw, lh).Text);   // arabic.ReordersRightToLeft == true
+
+// Whole page: v6 tiny detection + text-line orientation + Korean recognition
+using PaddleOcrAll ko = PaddleOcrAll.Load(
+    ChineseV6TinyModel.Detection.OpenRead(), TextLineOrientationModel.Provider.OpenRead(),
+    KoreanV5Model.OpenRead(), KoreanV5Model.OpenDictionary());
+```
+
+`PaddleOcrRecognizerOptions.Bidi` can be `None` (keep the model's visual order) or `VisualToLogical` (always reorder); `CtcSpans` stay in visual order.
+
+| Languages | Package | Class | Output classes (incl. blank and space) |
+|---|---|---|---:|
+| Korean, English | `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `KoreanV5Model` | 11947 |
+| Russian, Belarusian, Ukrainian, English | `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `EastSlavicV5Model` | 519 |
+| Cyrillic scripts (Kazakh, Serbian, Bulgarian, Mongolian, ...) | `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `CyrillicV5Model` | 852 |
+| Arabic, Persian, Uyghur, Urdu, Pashto, ... (right to left) | `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `ArabicV5Model` | 749 |
+| Thai, English | `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `ThaiV5Model` | 526 |
+| Greek, English | `Sdcb.SimdPaddleOCR.Models.GreekV5` | `GreekV5Model` | 356 |
+| Hindi, Marathi, Nepali, ... (Devanagari) | `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `DevanagariV5Model` | 570 |
+| Tamil | `Sdcb.SimdPaddleOCR.Models.TamilV5` | `TamilV5Model` | 515 |
+| Telugu | `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `TeluguV5Model` | 542 |
+| About 46 Latin-script languages | `Sdcb.SimdPaddleOCR.Models.LatinV5` | `LatinV5Model` | 838 |
+| English | `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `EnglishV5Model` | 438 |
+
+Each package also has `OpenInferenceConfig()` (the official `inference.yml`, verbatim) and `ReadDictionary()`.
+
+### Backends
+
+| Model | CPU (x64 AVX-512 / AVX2 / SSE4.2, ARM64 NEON) | Vulkan | Metal | WebAssembly |
+|---|---|---|---|---|
+| Layout analysis | ✅ | ✅ | ✅ | ✅ (about 1.5 s per page, 0.8 GB managed heap) |
+| Multilingual recognition | ✅ | ✅ | ✅ | ✅ |
+| Table classification / structure | ✅ | ✅ | ✅ | ✅ |
+| Document unwarping | ✅ | ✅ | ✅ | ✅ |
+| Seal detection | ✅ | ✅ | ✅ | ✅ |
+
+Everything runs natively on the GPU with no CPU fallback; the `netstandard2.0` build is CPU only. The GPU plans for seal detection, unwarping, layout and table structure use fp32 storage for the whole graph (large seal activations, exact GridSample coordinates and runtime indices), so on integrated GPUs they gain less over the CPU. CI smoke-tests tables, multilingual recognition, seals and unwarping on the CPU on 7 platforms, layout on win-x64 / linux-x64, and compares Metal with CPU for every model on M1. Snapdragon 8 Gen 3 (Android) uses the same ARM64 NEON kernels as RK3399 / M1 CPU and the same Vulkan backend; it is **best-effort supported and not measured**.
+
 ## Examples
 
 All four samples share `examples/sample.jpg`. Each sample decodes the image into interleaved pixels (BGR / RGB / BGRA / RGBA are all accepted):
@@ -280,6 +426,8 @@ Check if you are loading an unoptimized third-party ONNX model (such as a raw pa
 | Device              | CPU by default; `net10.0` also has optional GPU backends (`OcrBackend`): Vulkan loading the system loader directly (`vulkan-1.dll` on Windows, `libvulkan.so.1` on Linux, `libvulkan.so` on Android), Metal via the macOS system framework; `netstandard2.0` is CPU only |
 | Android             | Currently run through the dev host `test/Sdcb.SimdPaddleOCR.AndroidBench` (`net10.0-android`, references the `net10.0` library, driven over adb) on a Snapdragon 8 Gen 3, CPU and Vulkan; see [`docs/perf/8gen3-adreno750.md`](docs/perf/8gen3-adreno750.md). Desktop Vulkan routing and shaders are unchanged |
 | WebAssembly         | Benchmarked via dev host `test/Sdcb.SimdPaddleOCR.WasmBench` (`net10.0` `browser-wasm` multi-threaded Web Workers + SharedArrayBuffer) running pure CPU inference across tiny / small / medium models; see [`docs/perf/wasm-5800x.md`](docs/perf/wasm-5800x.md) |
+| Raw exports         | Loads raw paddle2onnx / official PaddlePaddle ONNX exports directly ([#51](https://github.com/sdcb/SimdPaddleOCR/issues/51)): constant folding, shape inference and opset normalisation happen when the engine loads the graph, with no onnxsim and no pinned input shapes. Verified: PP-OCRv6 tiny / small / medium det / rec, `PP-LCNet_x0_25_textline_ori`, `PP-LCNet_x1_0_doc_ori`, `PP-LCNet_x1_0_table_cls`, the 11 `*_PP-OCRv5_mobile_rec`, `PP-OCRv4_mobile_seal_det`, `UVDoc`, `SLANet_plus`, `PP-DocLayoutV3` |
+| 3.0 models          | Layout / tables / unwarping / seals / multilingual run natively on CPU (x64, ARM64, WASM), Vulkan and Metal; see [Backends](#backends). Snapdragon 8 Gen 3: best-effort supported, not measured |
 | NativeAOT           | Keep the core assembly and the model assemblies you use when publishing trimmed                                                                                          |
 
 ## License and third-party components
@@ -291,6 +439,7 @@ Model assets and third-party code are not relicensed by this project:
 
 - PP-OCRv6 DET/REC, TextLineOrientation CLS, and dictionaries come from the PaddleOCR ecosystem and are marked
   Apache-2.0 in their source materials; keep origin and license notices when publishing model packages.
+- The 3.0 model packages (PP-DocLayoutV3, PP-LCNet_x1_0_table_cls, SLANet_plus, UVDoc, PP-OCRv4_mobile_seal_det, the PP-OCRv5 language recognition models and dictionaries) also come from PaddlePaddle and are marked Apache-2.0; their pre- and post-processing is ported from PaddleX (Apache-2.0).
 - Sample dependencies follow their upstream licenses.
 
 Full third-party attribution is in
@@ -314,6 +463,8 @@ Under WebAssembly (`browser-wasm`, multi-threaded + LLVM AOT + WASM SIMD128 `Pac
 > Compared to `v2.0.0` (same-machine ABBA runs): CPU `small` is **22–42% faster** on every platform, `tiny` / `medium` 0.98–1.26×; WebAssembly is **26–61% faster** (`tiny` 116.7 → 92.9 ms); MX150 Vulkan is **2.6–4.2× faster**; desktop Vulkan `medium` is 7–10% faster with a lower peak working set (RTX 3080 Ti `medium` 1000 → 915 MB). Radeon 880M Vulkan `tiny` / `small` are still 3–6% slower, and macOS Metal is at 0.80–0.95× of `v2.0.0` (0.50–0.72× before the fix) with similar memory; see [`apple-m1-metal.md`](docs/perf/apple-m1-metal.md).
 >
 > Accuracy (the dataset's official `evaluate.py`, 1036 lines): `tiny` 753, `small` **954**, `medium` **1014** exact lines. `small` / `medium` now default to `UnclipRatio` 1.6 (`tiny` keeps the upstream 1.4): 20 / 16 more exact lines than 1.4, and faster. CPU output is identical across AVX2 / AVX-512 / SSE4.2 / NEON / WASM.
+
+Latency and memory of the 3.0 models (layout, tables, unwarping, seals, multilingual) on every platform are in [the 3.0 summary of `docs/perf.md`](docs/perf.md#30-新模型): for example layout analysis takes 53 ms per page on an RTX 3080 Ti (CPU 607 ms), 333 ms on M1 Metal and 1.5 s in WebAssembly; x64 CPU is 1.0–1.56× of ONNX Runtime on the same machine.
 
 Full per-device benchmarks, accuracy tables, and reproduction commands are indexed in [`docs/perf.md`](docs/perf.md) (all per-machine reports live under `docs/perf/`).
 

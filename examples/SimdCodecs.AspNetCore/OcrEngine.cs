@@ -140,6 +140,7 @@ public sealed class OcrEngine : IDisposable
 
 internal sealed class OcrPreloadHostedService(
     OcrEngine engine,
+    ExtensionModels extensions,
     OcrServerOptions options,
     ILogger<OcrPreloadHostedService> logger) : IHostedService
 {
@@ -160,6 +161,14 @@ internal sealed class OcrPreloadHostedService(
             logger.LogInformation("Preloading document orientation model...");
             await Task.Run(engine.GetDocumentOrientationClassifier, cancellationToken);
             logger.LogInformation("Document orientation model loaded.");
+        }
+
+        foreach (string name in options.ResolvePreloadExtensions())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            logger.LogInformation("Preloading extension model '{Name}'...", name);
+            await Task.Run(() => extensions.Preload(name), cancellationToken);
+            logger.LogInformation("Extension model '{Name}' loaded.", name);
         }
     }
 

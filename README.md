@@ -108,8 +108,25 @@ finally
 | `Sdcb.SimdPaddleOCR.Models.ChineseV6Small`      | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ChineseV6Small.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ChineseV6Small)           | PP-OCRv6 small；`ChineseV6SmallModels.Default`                                 |
 | `Sdcb.SimdPaddleOCR.Models.ChineseV6Medium`     | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium)         | PP-OCRv6 medium；`ChineseV6MediumModels.Default`                               |
 | `Sdcb.SimdPaddleOCR.Models.TextLineOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TextLineOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TextLineOrientation) | PP-LCNet 文本行方向 CLS，被三个中文模型包传递引用                              |
+| `Sdcb.SimdPaddleOCR.Models.DocumentOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocumentOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocumentOrientation) | 整页方向 PP-LCNet_x1_0_doc_ori（[SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)） |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | 版面分析 PP-DocLayoutV3 |
+| `Sdcb.SimdPaddleOCR.Models.TableClassification` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | 表格分类 PP-LCNet_x1_0_table_cls |
+| `Sdcb.SimdPaddleOCR.Models.TableStructure` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | 表格结构 SLANet_plus |
+| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | 文档展平 UVDoc |
+| `Sdcb.SimdPaddleOCR.Models.SealDetection` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | 印章文字检测 PP-OCRv4_mobile_seal_det |
+| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 韩文识别 |
+| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 东斯拉夫语识别 |
+| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 西里尔文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 阿拉伯文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 泰文识别 |
+| `Sdcb.SimdPaddleOCR.Models.GreekV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 希腊文识别 |
+| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 天城文识别 |
+| `Sdcb.SimdPaddleOCR.Models.TamilV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 泰米尔文识别 |
+| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 泰卢固文识别 |
+| `Sdcb.SimdPaddleOCR.Models.LatinV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 拉丁文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `1.0.0-preview.1`（ProGet 预览源，nuget.org 尚未发布） | PP-OCRv5 英文识别 |
 
-每个 `IPaddleOcrModelProvider` 提供 `Name`、`Kind`、`Format`、语言和版本元数据以及 `OpenRead()` / `OpenReadAsync()`。完整 OCR 组合由 `PaddleOcrModelBundle` 表达（DET、REC、字典和可选 CLS）。当前语言代码为 `zh`。单个模型也可被其他推理实现消费，例如 `ChineseV6TinyModel.Detection.OpenReadAsync()`。`PaddleOcrDetector`、`PaddleOcrClassifier`、`PaddleOcrRecognizer`、`PaddleOcrDocumentOrientationClassifier` 和 `PaddleOcrAll` 均提供 Stream 加载入口；解析完成后不会继续保留完整的 ONNX 原始字节。
+每个 `IPaddleOcrModelProvider` 提供 `Name`、`Kind`、`Format`、语言和版本元数据以及 `OpenRead()` / `OpenReadAsync()`。完整 OCR 组合由 `PaddleOcrModelBundle` 表达（DET、REC、字典和可选 CLS）。当前语言代码为 `zh`。3.0 预览包（版面、表格、展平、印章、PP-OCRv5 语种）不实现 `IPaddleOcrModelProvider`，只暴露 `OpenRead()` 等 `Stream` 入口，用法见 [3.0 文档理解与多语种识别](#30-文档理解与多语种识别预览)。单个模型也可被其他推理实现消费，例如 `ChineseV6TinyModel.Detection.OpenReadAsync()`。`PaddleOcrDetector`、`PaddleOcrClassifier`、`PaddleOcrRecognizer`、`PaddleOcrDocumentOrientationClassifier` 和 `PaddleOcrAll` 均提供 Stream 加载入口；解析完成后不会继续保留完整的 ONNX 原始字节。
 
 ## 使用本地模型
 
@@ -205,6 +222,135 @@ PaddleOcrLine[] lines = [.. result.Lines.Select(l => PaddleOcrDocumentRotation.T
 
 它是独立的一步，不在 `PaddleOcrAll` 里；500×500 的图在 CPU 上约 3 ms。感谢 [@hnlyf168](https://github.com/hnlyf168) 在 [#32](https://github.com/sdcb/SimdPaddleOCR/pull/32) 中的实现。
 
+## 3.0 文档理解与多语种识别（预览）
+
+3.0 新增 6 类模型，都是 PaddlePaddle 官方 ONNX 导出**原样**加载（不经 onnxsim 化简、不固定输入尺寸），模型包在 [SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)。它们和整页方向校正一样是独立入口，不在 `PaddleOcrAll` 里；每个入口都接受交错像素（默认 `Bgr24`，`stride = 0` 表示紧密排列）、线程安全，构造时可通过 Options 选择 `Backend`。
+
+> 这些模型包目前是 `1.0.0-preview.1`，**只发布在 ProGet 预览源，nuget.org 尚未发布**。在 `nuget.config` 里加入 `https://proget.starworks.cc:88/nuget/test/v3/index.json`（匿名可读）后即可还原，写法见本仓库的 [`nuget.config`](nuget.config)。
+
+| 能力 | 入口 | 模型包 | 上游模型 | Issue |
+|---|---|---|---|---|
+| 版面分析（25 类区域 + 阅读顺序） | `PaddleOcrLayoutDetector` | `Sdcb.SimdPaddleOCR.Models.DocLayoutV3`（124.5 MB） | `PP-DocLayoutV3` | [#43](https://github.com/sdcb/SimdPaddleOCR/issues/43) |
+| 多语种单行识别 | `PaddleOcrRecognizer` | `Sdcb.SimdPaddleOCR.Models.*V5`（见下表） | `*_PP-OCRv5_mobile_rec` | [#44](https://github.com/sdcb/SimdPaddleOCR/issues/44) |
+| 表格分类（有线 / 无线） | `PaddleOcrTableClassifier` | `Sdcb.SimdPaddleOCR.Models.TableClassification`（6.5 MB） | `PP-LCNet_x1_0_table_cls` | [#45](https://github.com/sdcb/SimdPaddleOCR/issues/45) |
+| 表格结构（HTML + 单元格框） | `PaddleOcrTableStructureRecognizer` + `PaddleOcrTableRecognition.Merge` | `Sdcb.SimdPaddleOCR.Models.TableStructure`（7.4 MB） | `SLANet_plus` | [#46](https://github.com/sdcb/SimdPaddleOCR/issues/46) |
+| 文档展平 | `PaddleOcrDocumentUnwarper` | `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping`（30.2 MB） | `UVDoc` | [#47](https://github.com/sdcb/SimdPaddleOCR/issues/47) |
+| 印章文字检测与识别 | `PaddleOcrSealDetector` + `PaddleOcrSealRecognition` | `Sdcb.SimdPaddleOCR.Models.SealDetection`（4.5 MB） | `PP-OCRv4_mobile_seal_det`（paddle2onnx 自行导出） | [#48](https://github.com/sdcb/SimdPaddleOCR/issues/48) |
+
+前后处理按 PaddleX 3.7 移植，并用 PaddleX 的输出逐项比对（`test/assets/v3/goldens/`）。
+
+### 版面分析
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.DocLayoutV3;
+
+using var layout = new PaddleOcrLayoutDetector(DocLayoutV3Model.OpenRead());
+foreach (PaddleOcrLayoutRegion r in layout.Detect(bgr, width, height))
+    Console.WriteLine($"{r.Order?.ToString() ?? "-"} {r.Label} {r.Score:F2} [{r.X1},{r.Y1},{r.X2},{r.Y2}]");
+// r.Polygon：由掩码求得的区域轮廓；r.Order：从 1 开始的阅读顺序（标题、表格、图片、页眉页脚等为 null）
+```
+
+输入在内部不保持比例缩放到 800×800。`layout` 常驻约 1 GB 内存，5800X CPU 约 600 ms / 页，RTX 3080 Ti Vulkan 约 53 ms。
+
+### 表格识别（分类 → 结构 → 与 OCR 合并）
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.TableClassification;
+using Sdcb.SimdPaddleOCR.Models.TableStructure;
+
+using PaddleOcrAll ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default);
+using var tableCls = new PaddleOcrTableClassifier(TableClassificationModel.OpenRead());
+using var structure = new PaddleOcrTableStructureRecognizer(TableStructureModel.OpenRead(), TableStructureModel.ReadDictionary());
+
+// table：一张表格裁剪图（可以先用版面分析找到 table 区域再裁剪）
+PaddleOcrTableClassification kind = tableCls.Classify(table, tw, th);          // Wired / Wireless
+PaddleOcrTableStructure s = structure.Recognize(table, tw, th);                // HTML 结构 token + 单元格框
+PaddleOcrTableText[] lines = [.. ocr.Run(table, tw, th).Lines.Select(l => new PaddleOcrTableText(
+    Math.Min(l.Box.X1, l.Box.X4), Math.Min(l.Box.Y1, l.Box.Y2),
+    Math.Max(l.Box.X2, l.Box.X3), Math.Max(l.Box.Y3, l.Box.Y4), l.Text))];
+string html = PaddleOcrTableRecognition.Merge(s, lines, 0, 0, tw, th);         // 完整 HTML 表格
+```
+
+`Merge` 按 PaddleX 的规则把每行文字放进 IoU 最大的单元格。SLANet 的自回归解码（ONNX `Loop`）在 CPU / Vulkan / Metal 上都在引擎内原生执行。
+
+### 文档展平
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
+
+using var unwarper = new PaddleOcrDocumentUnwarper(DocumentUnwarpingModel.OpenRead());
+byte[] flat = unwarper.Unwarp(photo, width, height);   // 同尺寸、同像素格式（默认 Bgr24）
+PaddleOcrResult result = ocr.Run(flat, width, height);
+```
+
+原尺寸推理，默认上限 1600 万像素（`PaddleOcrDocumentUnwarperOptions.MaxImagePixels`）。手机拍文档建议的顺序是：方向校正 → 展平 → OCR。
+
+### 印章文字识别
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.SealDetection;
+
+using PaddleOcrModelSet models = PaddleOcrModelSet.Load(ChineseV6MediumModels.Default);
+using var recognizer = new PaddleOcrRecognizer(models.RecognitionModel, models.DictionaryUtf8.Span);
+using var detector = new PaddleOcrSealDetector(SealDetectionModel.OpenRead());
+var seal = new PaddleOcrSealRecognition(detector, recognizer);       // 借用两者，不负责释放
+foreach (PaddleOcrSealLine line in seal.Run(bgr, width, height))
+    Console.WriteLine($"{line.Text} ({line.Score:F2})");
+```
+
+检测输出多边形；弧形文字沿多边形分段展开成水平长条（PaddleX `AutoRectifier` 的做法），再交给识别模型。也可以单独调用 `detector.Detect` 和 `PaddleOcrSealDetector.Rectify`。
+
+### 多语种识别（PP-OCRv5）
+
+PP-OCRv6 支持中文、英文、日文（tiny 不含日文）和几十种拉丁文字语言，但不支持韩文、俄文、阿拉伯文等。v5 语种包只带识别模型和字典，可以直接用于单行识别，也可以搭配 v6 的检测模型组成完整流水线：
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.ArabicV5;
+using Sdcb.SimdPaddleOCR.Models.KoreanV5;
+
+using var korean = new PaddleOcrRecognizer(KoreanV5Model.OpenRead(), KoreanV5Model.OpenDictionary());
+Console.WriteLine(korean.Recognize(lineImage, lw, lh).Text);
+
+// 阿拉伯文：字典含从右往左的字母，默认 Bidi = Auto 把结果转成逻辑顺序（与 PaddleX 一致）
+using var arabic = new PaddleOcrRecognizer(ArabicV5Model.OpenRead(), ArabicV5Model.OpenDictionary());
+Console.WriteLine(arabic.Recognize(lineImage, lw, lh).Text);   // arabic.ReordersRightToLeft == true
+
+// 整页：v6 tiny 检测 + 文本行方向分类 + 韩文识别
+using PaddleOcrAll ko = PaddleOcrAll.Load(
+    ChineseV6TinyModel.Detection.OpenRead(), TextLineOrientationModel.Provider.OpenRead(),
+    KoreanV5Model.OpenRead(), KoreanV5Model.OpenDictionary());
+```
+
+`PaddleOcrRecognizerOptions.Bidi` 可设为 `None`（保持模型输出的视觉顺序）或 `VisualToLogical`（强制转换）；`CtcSpans` 始终是视觉顺序。
+
+| 语种 | 包 | 入口类 | 输出类数（含 blank 与空格） |
+|---|---|---|---:|
+| 韩文、英文 | `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `KoreanV5Model` | 11947 |
+| 俄、白俄、乌克兰、英 | `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `EastSlavicV5Model` | 519 |
+| 西里尔文字大集合（含哈萨克、塞尔维亚、保加利亚、蒙古等） | `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `CyrillicV5Model` | 852 |
+| 阿拉伯、波斯、维吾尔、乌尔都、普什图等（从右往左） | `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `ArabicV5Model` | 749 |
+| 泰文、英文 | `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `ThaiV5Model` | 526 |
+| 希腊文、英文 | `Sdcb.SimdPaddleOCR.Models.GreekV5` | `GreekV5Model` | 356 |
+| 印地、马拉地、尼泊尔等（天城文） | `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `DevanagariV5Model` | 570 |
+| 泰米尔文 | `Sdcb.SimdPaddleOCR.Models.TamilV5` | `TamilV5Model` | 515 |
+| 泰卢固文 | `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `TeluguV5Model` | 542 |
+| 约 46 种拉丁文字语言 | `Sdcb.SimdPaddleOCR.Models.LatinV5` | `LatinV5Model` | 838 |
+| 英文 | `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `EnglishV5Model` | 438 |
+
+每个包还提供 `OpenInferenceConfig()`（官方 `inference.yml` 原文）和 `ReadDictionary()`。
+
+### 后端支持
+
+| 模型 | CPU（x64 AVX-512 / AVX2 / SSE4.2，ARM64 NEON） | Vulkan | Metal | WebAssembly |
+|---|---|---|---|---|
+| 版面分析 | ✅ | ✅ | ✅ | ✅（约 1.5 s / 页，0.8 GB 托管堆） |
+| 多语种识别 | ✅ | ✅ | ✅ | ✅ |
+| 表格分类 / 结构 | ✅ | ✅ | ✅ | ✅ |
+| 文档展平 | ✅ | ✅ | ✅ | ✅ |
+| 印章检测 | ✅ | ✅ | ✅ | ✅ |
+
+全部在 GPU 上原生执行，不回落 CPU；`netstandard2.0` 构建只有 CPU。印章检测、文档展平、版面分析和表格结构的 GPU 计划使用整图 fp32 存储（印章检测激活值大、GridSample 坐标和运行时索引需要精确），在核显上相对 CPU 的收益因此较小。CI 在 7 个平台上对表格、多语种、印章、展平做 CPU 冒烟，版面分析在 win-x64 / linux-x64 上冒烟，M1 上全部模型对比 Metal 与 CPU；骁龙 8 Gen 3（Android）与 RK3399 / M1 CPU 使用同一套 ARM64 NEON 内核和同一个 Vulkan 后端，属于**尽力支持，未实测**。
+
 ## 示例
 
 四个示例共用 `examples/sample.jpg`，图片由示例负责解码为交错像素（BGR / RGB / BGRA / RGBA 均可）：
@@ -281,6 +427,8 @@ x64 发布 Native AOT 时，可执行项目里**必须**设置：
 | 设备       | 默认 CPU；`net10.0` 另有可选 GPU 后端（`OcrBackend`）：Vulkan 直连系统加载器（Windows `vulkan-1.dll`、Linux `libvulkan.so.1`、Android `libvulkan.so`），Metal 走 macOS 系统框架；`netstandard2.0` 只有 CPU |
 | 安卓       | 目前通过开发用宿主 `test/Sdcb.SimdPaddleOCR.AndroidBench`（`net10.0-android`，引用 `net10.0` 库，adb 驱动）在骁龙 8 Gen 3 上跑 CPU 与 Vulkan，见 [`docs/perf/8gen3-adreno750.md`](docs/perf/8gen3-adreno750.md)；桌面的 Vulkan 路由和 shader 没有变 |
 | WebAssembly | 通过开发用宿主 `test/Sdcb.SimdPaddleOCR.WasmBench`（`net10.0` `browser-wasm` 多线程 Web Workers + SharedArrayBuffer）跑 CPU 推理，支持 tiny / small / medium，详见 [`docs/perf/wasm-5800x.md`](docs/perf/wasm-5800x.md) |
+| 原始导出   | 直接加载 paddle2onnx / PaddlePaddle 官方 ONNX 原始导出（[#51](https://github.com/sdcb/SimdPaddleOCR/issues/51)），常量折叠、形状推断和 opset 归一化在引擎加载时完成，不需要 onnxsim、也不固定输入尺寸。已验证：PP-OCRv6 tiny / small / medium 的 det / rec、`PP-LCNet_x0_25_textline_ori`、`PP-LCNet_x1_0_doc_ori`、`PP-LCNet_x1_0_table_cls`、11 个 `*_PP-OCRv5_mobile_rec`、`PP-OCRv4_mobile_seal_det`、`UVDoc`、`SLANet_plus`、`PP-DocLayoutV3` |
+| 3.0 模型   | 版面 / 表格 / 展平 / 印章 / 多语种在 CPU（x64、ARM64、WASM）、Vulkan、Metal 上都原生执行，见 [后端支持](#后端支持)；骁龙 8 Gen 3 尽力支持，未实测 |
 | NativeAOT  | 裁剪发布时请保留核心程序集和所用模型程序集                                                                                  |
 
 ## 许可证与第三方组件
@@ -292,6 +440,7 @@ Apache-2.0 提供明确的专利授权条款，更适合公开发布的库和 Nu
 
 - PP-OCRv6 DET/REC、TextLineOrientation CLS 及字典来自 PaddleOCR 生态，来源资料标记为
   Apache-2.0；发布模型包时请保留来源和许可证说明。
+- 3.0 模型包（PP-DocLayoutV3、PP-LCNet_x1_0_table_cls、SLANet_plus、UVDoc、PP-OCRv4_mobile_seal_det、PP-OCRv5 各语种识别模型及字典）同样来自 PaddlePaddle，标记为 Apache-2.0；前后处理按 PaddleX（Apache-2.0）移植。
 - 示例依赖遵循各自上游许可证。
 
 完整的第三方归属和分发说明见
@@ -315,6 +464,8 @@ WebAssembly（`browser-wasm` 多线程 + LLVM AOT + WASM SIMD128 `PackedSimd` �
 > 相比 `v2.0.0`（同机 ABBA 交替实测）：CPU `small` 全平台快 **22–42%**，`tiny` / `medium` 为 0.98–1.26×；WebAssembly 快 **26–61%**（`tiny` 116.7 → 92.9 ms）；MX150 Vulkan 快 **2.6–4.2×**；桌面 Vulkan `medium` 快 7–10%，峰值内存下降（RTX 3080 Ti `medium` 1000 → 915 MB）。Radeon 880M Vulkan 的 `tiny` / `small` 仍慢 3–6%；macOS Metal 为 `v2.0.0` 的 0.80–0.95×（修复前 0.50–0.72×），内存相当，详见 [`apple-m1-metal.md`](docs/perf/apple-m1-metal.md)。
 >
 > 精度（官方 `evaluate.py` 口径，1036 行）：`tiny` 753、`small` **954**、`medium` **1014** 行精确匹配；`small` / `medium` 默认 `UnclipRatio` 1.6（`tiny` 保持上游 1.4），比 1.4 多对 20 / 16 行且更快。CPU 输出在 AVX2 / AVX-512 / SSE4.2 / NEON / WASM 上逐字一致。
+
+3.0 新模型（版面、表格、展平、印章、多语种）在全部平台上的延时与内存见 [`docs/perf.md` 的 3.0 汇总](docs/perf.md#30-新模型)：例如 RTX 3080 Ti 上版面分析 53 ms / 页（CPU 607 ms），M1 Metal 333 ms，WebAssembly 1.5 s；x64 CPU 与 ONNX Runtime 同机对比在 1.0–1.56× 之间。
 
 各机型的完整跑分、精度表与复现命令见总目录 [`docs/perf.md`](docs/perf.md)（分机型报告均位于 `docs/perf/`）。
 

@@ -29,6 +29,32 @@ The model files are distributed for use with this project and remain subject
 to the upstream model terms. PaddleOCR and PP-OCR are trademarks of their
 respective owners; this project is not endorsed by or affiliated with them.
 
+## 3.0 model packages
+
+The tests and `examples/SimdCodecs.AspNetCore` reference the `Sdcb.SimdPaddleOCR.Models.*` 3.0 preview
+packages built in <https://github.com/sdcb/SimdPaddleOCR.Models>. They embed PaddlePaddle models, marked
+Apache-2.0 upstream (Copyright (c) PaddlePaddle Authors), with their official `inference.yml` and
+dictionaries:
+
+- `PP-DocLayoutV3`, `PP-LCNet_x1_0_table_cls`, `SLANet_plus`, `UVDoc`, and the PP-OCRv5 mobile recognition
+  models `korean`, `eslav`, `cyrillic`, `arabic`, `th`, `el`, `devanagari`, `ta`, `te`, `latin` and `en`:
+  official ONNX exports, byte for byte, from `https://huggingface.co/PaddlePaddle/<model>_onnx`.
+- `PP-OCRv4_mobile_seal_det`: no official ONNX exists; converted with paddle2onnx from
+  <https://huggingface.co/PaddlePaddle/PP-OCRv4_mobile_seal_det>.
+
+Each package's `manifest.json` records the source repository, pinned revision and sha256.
+
+## Ported pre- and post-processing
+
+The 3.0 entry points reimplement in C# the pre- and post-processing of PaddleX
+(<https://github.com/PaddlePaddle/PaddleX>, Apache-2.0): layout post-processing, `TableLabelDecode` and the
+table / OCR cell matching, seal `DBPostProcess` (polygon mode) and `AutoRectifier`, and UVDoc output
+conversion. `src/Sdcb.SimdPaddleOCR/Geometry/Contours.cs` and `Kernels/ResizeCubic.cs` are C# ports of the parts
+of OpenCV that this post-processing relies on (`findContours`, `approxPolyDP`, `minAreaRect`, `INTER_CUBIC`
+resize; <https://github.com/opencv/opencv>, Apache-2.0 since 4.5.0). `PaddleOcrBidi` reproduces what PaddleX gets
+from python-bidi's `get_display` with its own compact implementation of the Unicode Bidirectional Algorithm
+(UAX #9).
+
 ## 3.0 model test images
 
 `test/assets/v3/layout.jpg`, `table-wired.jpg`, `seal.png` and `unwarp.jpg` are PaddleX demo

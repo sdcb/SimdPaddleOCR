@@ -104,11 +104,61 @@ public sealed record OcrError(
 
 public sealed record OcrModelList(
     [property: Description("支持的模型列表。")] string[] Models,
-    [property: Description("未指定 model 时的默认模型。")] string Default);
+    [property: Description("未指定 model 时的默认模型。")] string Default)
+{
+    [Description("/api/ocr/recognize 可用的 PP-OCRv5 语种（字段 language）。")]
+    public string[] Languages { get; init; } = [];
+}
 
 public sealed record HealthResponse(
     [property: Description("服务健康状态。")] string Status,
     [property: Description("当前默认模型。")] string DefaultModel,
     [property: Description("已加载到内存的模型列表。")] string[] LoadedModels,
     [property: Description("整页方向分类模型是否已加载到内存。")] bool DocumentOrientationLoaded,
-    [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration);
+    [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration)
+{
+    [Description("已加载的 3.0 扩展模型（layout / table / unwarp / seal / 语种代码）。")]
+    public string[] LoadedExtensions { get; init; } = [];
+}
+
+public sealed record LayoutRegionDto(
+    [property: Description("区域类别（PP-DocLayoutV3 的 25 类之一，如 text、paragraph_title、table、image、seal）。")] string Label,
+    [property: Description("类别编号。")] int ClassId,
+    [property: Description("置信度（0~1）。")] float Score,
+    [property: Description("外接矩形 [x1, y1, x2, y2]（原图像素）。")] int[] Box,
+    [property: Description("由掩码求得的区域轮廓 [[x,y], ...]。")] float[][] Polygon,
+    [property: Description("阅读顺序（从 1 开始）；标题、表格、图片、页眉页脚等不参与排序时为 null。")] int? Order);
+
+public sealed record LayoutResponse(
+    [property: Description("输入图片宽度。")] int Width,
+    [property: Description("输入图片高度。")] int Height,
+    [property: Description("按阅读顺序排列的区域列表。")] LayoutRegionDto[] Regions,
+    [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration,
+    [property: Description("各阶段耗时统计（毫秒）。")] StageElapsedMs ElapsedMs);
+
+public sealed record TableCellDto(
+    [property: Description("单元格外接矩形 [x1, y1, x2, y2]（原图像素）。")] int[] Box);
+
+public sealed record TableResponse(
+    [property: Description("表格类型：Wired（有线表）或 Wireless（无线表）。")] string Type,
+    [property: Description("表格分类置信度（0~1）。")] float TypeScore,
+    [property: Description("结构识别置信度（0~1）。")] float StructureScore,
+    [property: Description("合并 OCR 文本后的完整 HTML 表格。")] string Html,
+    [property: Description("只含结构 token 的 HTML 骨架。")] string StructureHtml,
+    [property: Description("单元格列表（与结构 token 中的 <td> 顺序一致）。")] TableCellDto[] Cells,
+    [property: Description("参与合并的 OCR 文本行数。")] int OcrLines,
+    [property: Description("用于 OCR 的模型（tiny / small / medium）。")] string Model,
+    [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration,
+    [property: Description("各阶段耗时统计（毫秒）。")] StageElapsedMs ElapsedMs);
+
+public sealed record SealLineDto(
+    [property: Description("印章上的一段文字（弧形文字已拉直后识别）。")] string Text,
+    [property: Description("识别置信度（0~1）。")] float Score,
+    [property: Description("检测置信度（0~1）。")] float DetectionScore,
+    [property: Description("文字区域轮廓 [[x,y], ...]（原图像素）。")] float[][] Polygon);
+
+public sealed record SealResponse(
+    [property: Description("检测到的印章文字区域列表。")] SealLineDto[] Lines,
+    [property: Description("识别用的模型（tiny / small / medium）。")] string Model,
+    [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration,
+    [property: Description("各阶段耗时统计（毫秒）。")] StageElapsedMs ElapsedMs);
