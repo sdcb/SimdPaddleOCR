@@ -233,7 +233,7 @@ PaddleOcrLine[] lines = [.. result.Lines.Select(l => PaddleOcrDocumentRotation.T
 | 表格分类（有线 / 无线） | `PaddleOcrTableClassifier` | `Sdcb.SimdPaddleOCR.Models.TableClassification`（6.5 MB） | `PP-LCNet_x1_0_table_cls` | [#45](https://github.com/sdcb/SimdPaddleOCR/issues/45) |
 | 表格结构（HTML + 单元格框） | `PaddleOcrTableStructureRecognizer` + `PaddleOcrTableRecognition.Merge` | `Sdcb.SimdPaddleOCR.Models.TableStructure`（7.4 MB） | `SLANet_plus` | [#46](https://github.com/sdcb/SimdPaddleOCR/issues/46) |
 | 文档展平 | `PaddleOcrDocumentUnwarper` | `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping`（30.2 MB） | `UVDoc` | [#47](https://github.com/sdcb/SimdPaddleOCR/issues/47) |
-| 印章文字检测与识别 | `PaddleOcrSealDetector` + `PaddleOcrSealRecognition` | `Sdcb.SimdPaddleOCR.Models.SealDetection`（4.5 MB） | `PP-OCRv4_mobile_seal_det`（paddle2onnx 自行导出） | [#48](https://github.com/sdcb/SimdPaddleOCR/issues/48) |
+| 印章文字检测与识别 | `PaddleOcrSealDetector` + `PaddleOcrSealRecognizer` | `Sdcb.SimdPaddleOCR.Models.SealDetection`（4.5 MB） | `PP-OCRv4_mobile_seal_det`（paddle2onnx 自行导出） | [#48](https://github.com/sdcb/SimdPaddleOCR/issues/48) |
 
 前后处理按 PaddleX 3.7 移植，并用 PaddleX 的输出逐项比对（`test/assets/v3/goldens/`）。
 
@@ -263,10 +263,7 @@ using var structure = new PaddleOcrTableStructureRecognizer(TableStructureModel.
 // table：一张表格裁剪图（可以先用版面分析找到 table 区域再裁剪）
 PaddleOcrTableClassification kind = tableCls.Classify(table, tw, th);          // Wired / Wireless
 PaddleOcrTableStructure s = structure.Recognize(table, tw, th);                // HTML 结构 token + 单元格框
-PaddleOcrTableText[] lines = [.. ocr.Run(table, tw, th).Lines.Select(l => new PaddleOcrTableText(
-    Math.Min(l.Box.X1, l.Box.X4), Math.Min(l.Box.Y1, l.Box.Y2),
-    Math.Max(l.Box.X2, l.Box.X3), Math.Max(l.Box.Y3, l.Box.Y4), l.Text))];
-string html = PaddleOcrTableRecognition.Merge(s, lines, 0, 0, tw, th);         // 完整 HTML 表格
+string html = PaddleOcrTableRecognition.Merge(s, ocr.Run(table, tw, th).Lines);    // 完整 HTML 表格
 ```
 
 `Merge` 按 PaddleX 的规则把每行文字放进 IoU 最大的单元格。SLANet 的自回归解码（ONNX `Loop`）在 CPU / Vulkan / Metal 上都在引擎内原生执行。
@@ -291,7 +288,7 @@ using Sdcb.SimdPaddleOCR.Models.SealDetection;
 using PaddleOcrModelSet models = PaddleOcrModelSet.Load(ChineseV6MediumModels.Default);
 using var recognizer = new PaddleOcrRecognizer(models.RecognitionModel, models.DictionaryUtf8.Span);
 using var detector = new PaddleOcrSealDetector(SealDetectionModel.OpenRead());
-var seal = new PaddleOcrSealRecognition(detector, recognizer);       // 借用两者，不负责释放
+var seal = new PaddleOcrSealRecognizer(detector, recognizer);       // 借用两者，不负责释放
 foreach (PaddleOcrSealLine line in seal.Run(bgr, width, height))
     Console.WriteLine($"{line.Text} ({line.Score:F2})");
 ```

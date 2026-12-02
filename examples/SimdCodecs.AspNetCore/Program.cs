@@ -294,8 +294,7 @@ static async Task<IResult> RecognizeTableAsync(
                 image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24);
             PaddleOcrAll ocr = await engine.GetAsync(model);
             PaddleOcrResult text = ocr.Run(image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24);
-            PaddleOcrTableText[] lines = [.. text.Lines.Select(ToTableText)];
-            string html = PaddleOcrTableRecognition.Merge(structure, lines, 0, 0, image.Width, image.Height);
+            string html = PaddleOcrTableRecognition.Merge(structure, text.Lines);
             double inferenceMs = stage.Elapsed.TotalMilliseconds;
             total.Stop();
 
@@ -306,7 +305,7 @@ static async Task<IResult> RecognizeTableAsync(
                 html,
                 structure.Html,
                 [.. structure.Cells.Select(c => new TableCellDto([c.X1, c.Y1, c.X2, c.Y2]))],
-                lines.Length,
+                text.Lines.Length,
                 model,
                 GetBuildConfiguration(),
                 Elapsed(decodeMs, inferenceMs, total)));
@@ -383,7 +382,7 @@ static async Task<IResult> RecognizeSealAsync(
         {
             Stopwatch stage = Stopwatch.StartNew();
             PaddleOcrAll ocr = await engine.GetAsync(model);
-            PaddleOcrSealRecognition seal = new(extensions.SealDetector, ocr.Recognizer);
+            PaddleOcrSealRecognizer seal = new(extensions.SealDetector, ocr.Recognizer);
             PaddleOcrSealLine[] lines = seal.Run(image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24);
             double inferenceMs = stage.Elapsed.TotalMilliseconds;
             total.Stop();
@@ -406,17 +405,6 @@ static StageElapsedMs Elapsed(double decodeMs, double inferenceMs, Stopwatch tot
     Math.Round(decodeMs, 1),
     Math.Round(inferenceMs, 1),
     Math.Round(total.Elapsed.TotalMilliseconds, 1));
-
-static PaddleOcrTableText ToTableText(PaddleOcrLine l)
-{
-    PaddleOcrDetectionBox b = l.Box;
-    return new PaddleOcrTableText(
-        Math.Min(Math.Min(b.X1, b.X2), Math.Min(b.X3, b.X4)),
-        Math.Min(Math.Min(b.Y1, b.Y2), Math.Min(b.Y3, b.Y4)),
-        Math.Max(Math.Max(b.X1, b.X2), Math.Max(b.X3, b.X4)),
-        Math.Max(Math.Max(b.Y1, b.Y2), Math.Max(b.Y3, b.Y4)),
-        l.Text);
-}
 
 static async Task<IResult> RunFullOcrAsync(
     [FromForm] OcrUpload upload,

@@ -1,11 +1,15 @@
 <Query Kind="Program">
   <NuGetReference>Sdcb.SimdPaddleOCR</NuGetReference>
+  <NuGetReference>Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny</NuGetReference>
   <NuGetReference>Sdcb.SimdPaddleOCR.Models.DocLayoutV3</NuGetReference>
+  <NuGetReference>Sdcb.SimdPaddleOCR.Models.TableStructure</NuGetReference>
   <NuGetReference Version="2.1.0">Sdcb.SimdCodecs</NuGetReference>
   <Namespace>Sdcb.SimdCodecs</Namespace>
   <Namespace>Sdcb.SimdCodecs.Abstractions</Namespace>
   <Namespace>Sdcb.SimdPaddleOCR</Namespace>
+  <Namespace>Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny</Namespace>
   <Namespace>Sdcb.SimdPaddleOCR.Models.DocLayoutV3</Namespace>
+  <Namespace>Sdcb.SimdPaddleOCR.Models.TableStructure</Namespace>
   <Namespace>System.Linq</Namespace>
   <Namespace>System.Net.Http</Namespace>
   <Namespace>System.Threading.Tasks</Namespace>
@@ -29,4 +33,15 @@ async Task Main()
 		Box = $"[{r.X1}, {r.Y1}, {r.X2}, {r.Y2}]",
 		Points = r.Polygon.Length,
 	}).Dump("Layout regions");
+
+	// a region is a view into the page: slice at SourceOffset and keep the page stride (no copy)
+	using PaddleOcrAll ocr = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Default);
+	using PaddleOcrTableStructureRecognizer structure = new(TableStructureModel.OpenRead(), TableStructureModel.ReadDictionary());
+	foreach (PaddleOcrLayoutRegion table in regions.Where(r => r.Label == "table"))
+	{
+		ReadOnlySpan<byte> crop = page.Pixels.Slice(table.SourceOffset(page.Stride));
+		PaddleOcrTableStructure s = structure.Recognize(crop, table.Width, table.Height, page.Stride);
+		PaddleOcrResult text = ocr.Run(crop, table.Width, table.Height, page.Stride);
+		Util.RawHtml(PaddleOcrTableRecognition.Merge(s, text.Lines)).Dump($"Table at [{table.X1}, {table.Y1}]");
+	}
 }

@@ -23,7 +23,7 @@ async Task Main()
 	using PaddleOcrRecognizer recognizer = new(models.RecognitionModel, models.DictionaryUtf8.Span);
 	using PaddleOcrSealDetector detector = new(SealDetectionModel.OpenRead());
 	// Detects the text regions of round / oval seals, unrolls curved text into a straight strip, then recognizes it.
-	PaddleOcrSealRecognition seal = new(detector, recognizer);   // borrows both, does not dispose them
+	PaddleOcrSealRecognizer seal = new(detector, recognizer);   // borrows both, does not dispose them
 	PaddleOcrSealLine[] lines = seal.Run(image.Pixels, image.Width, image.Height, image.Stride);
 
 	lines.Select(l => new

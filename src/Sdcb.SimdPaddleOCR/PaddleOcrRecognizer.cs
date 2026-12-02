@@ -105,6 +105,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
         }
         catch
         {
+            _compiled?.Dispose();
             if (ownsModel) _model.Dispose();
             throw;
         }

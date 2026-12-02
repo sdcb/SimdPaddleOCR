@@ -99,6 +99,8 @@ public class V3EntryPointTests
     [Fact]
     public void LayoutDetector_RejectsAndValidates()
     {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Layout(new() { Backend = OcrBackend.Cpu, ScoreThreshold = float.NaN }));
+        Assert.Throws<ArgumentException>(() => Layout(new() { Backend = OcrBackend.Cpu, Labels = [] }));
         using (Stream sealOnnx = Fixture("SealTiny"))
             Assert.Throws<ArgumentException>(() => new PaddleOcrLayoutDetector(sealOnnx, new() { Backend = OcrBackend.Cpu }));
         Assert.Throws<ArgumentOutOfRangeException>(() => Layout(new() { Backend = OcrBackend.Cpu, IntraOpThreads = 17 }));
@@ -148,9 +150,9 @@ public class V3EntryPointTests
         Assert.InRange(minY, 28, 42);
         Assert.InRange(maxY, 78, 92);
 
-        byte[] line = PaddleOcrSealDetector.Rectify(image, width, height, region, out int lw, out int lh);
-        Assert.Equal(lw * lh * 3, line.Length);
-        Assert.True(lw > lh, $"{lw}x{lh}");
+        PaddleOcrImage line = PaddleOcrSealDetector.Rectify(image, width, height, region);
+        Assert.Equal(line.Width * line.Height * 3, line.Pixels.Length);
+        Assert.True(line.Width > line.Height, $"{line.Width}x{line.Height}");
         Assert.Empty(detector.Detect(new byte[width * height * 3], width, height));
     }
 
@@ -162,6 +164,44 @@ public class V3EntryPointTests
         using var detector = Seal();
         Assert.Throws<ArgumentException>(() => detector.Detect(new byte[3], 2, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => detector.Detect([], 0, 1));
+    }
+
+    [Fact]
+    public void SealDetector_RejectsNonPositiveUnclipAndDegenerateOutlines()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Seal(new() { Backend = OcrBackend.Cpu, UnclipRatio = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Seal(new() { Backend = OcrBackend.Cpu, UnclipRatio = float.PositiveInfinity }));
+        byte[] image = Solid(40, 30, 255, 255, 255);
+        System.Numerics.Vector2[][] degenerate =
+        [
+            [],
+            [new(5, 5), new(20, 5)],
+            [new(5, 5), new(10, 5), new(20, 5), new(30, 5)],      // collinear
+            [new(7, 7), new(7, 7), new(7, 7), new(7, 7)],         // one point
+        ];
+        foreach (System.Numerics.Vector2[] polygon in degenerate)
+        {
+            PaddleOcrImage line = PaddleOcrSealDetector.Rectify(image, 40, 30, new PaddleOcrSealRegion { Polygon = polygon, Score = 1 });
+            Assert.True(line.IsEmpty);
+            Assert.Empty(line.Pixels);
+        }
+        // an outline running off the image edge still crops
+        PaddleOcrImage edge = PaddleOcrSealDetector.Rectify(image, 40, 30,
+            new PaddleOcrSealRegion { Polygon = [new(-5, -5), new(45, -5), new(45, 10), new(-5, 10)], Score = 1 });
+        Assert.False(edge.IsEmpty);
+    }
+
+    [Fact]
+    public void TableMerge_WithoutLinesReturnsTheStructureHtml()
+    {
+        PaddleOcrTableStructure s = new()
+        {
+            Tokens = ["<html>", "<body>", "<table>", "<tr>", "<td></td>", "</tr>", "</table>", "</body>", "</html>"],
+            Cells = [new PaddleOcrTableCell { X1 = 0, Y1 = 0, X2 = 10, Y2 = 10, Corners = [new(0, 0), new(10, 0), new(10, 10), new(0, 10)] }],
+            Score = 1, ImageWidth = 10, ImageHeight = 10,
+        };
+        Assert.Equal(s.Html, PaddleOcrTableRecognition.Merge(s, Array.Empty<PaddleOcrLine>()));
+        Assert.Equal(s.Html, PaddleOcrTableRecognition.Merge(s, Array.Empty<PaddleOcrTableText>(), 0, 0, 10, 10));
     }
 
     // ------------------------------------------------------------------ document unwarping

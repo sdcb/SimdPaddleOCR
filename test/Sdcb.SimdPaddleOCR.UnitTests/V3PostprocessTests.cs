@@ -122,7 +122,8 @@ public class V3PostprocessTests(ITestOutputHelper output)
         JsonElement g = Json("layout.json");
         (byte[] px, int w, int h) = LoadBgr(g.GetProperty("image").GetString()!);
         float[] input = new float[3 * 800 * 800];
-        (float sy, float sx) = PPOCRPreprocessV3.Layout(px, w, h, w * 3, ImagePixelFormat.Bgr24, input, nhwc: false, threads: 4);
+        PPOCRPreprocessDocument.Layout(px, w, h, w * 3, ImagePixelFormat.Bgr24, input, nhwc: false, threads: 4);
+        (float sy, float sx) = PPOCRPreprocessDocument.LayoutScale(w, h);
         (double max, double mean) = CompareSamples(g.GetProperty("input"), input);
         output.WriteLine($"layout input: max {max:g4}, mean {mean:g4}");
         Assert.True(max < 0.06 && mean < 0.006, $"max {max}, mean {mean}");
@@ -193,7 +194,7 @@ public class V3PostprocessTests(ITestOutputHelper output)
         JsonElement r = g.GetProperty("results")[index];
         (byte[] px, int w, int h) = LoadBgr(r.GetProperty("image").GetString()!);
         float[] input = new float[3 * 488 * 488];
-        PPOCRPreprocessV3.TableStructure(px, w, h, w * 3, ImagePixelFormat.Bgr24, input, nhwc: false);
+        PPOCRPreprocessDocument.TableStructure(px, w, h, w * 3, ImagePixelFormat.Bgr24, input, nhwc: false);
         (double max, double mean) = CompareSamples(r.GetProperty("input"), input);
         output.WriteLine($"{r.GetProperty("image")} input: max {max:g4}, mean {mean:g4}");
         Assert.True(max < 0.08 && mean < 0.01, $"max {max}, mean {mean}");
@@ -205,7 +206,7 @@ public class V3PostprocessTests(ITestOutputHelper output)
         JsonElement[] cells = r.GetProperty("cells").EnumerateArray().ToArray();
         Assert.Equal(cells.Length, s.Cells.Length);
         for (int i = 0; i < cells.Length; i++)
-            Assert.Equal(cells[i].EnumerateArray().Select(x => x.GetInt32()).ToArray(), s.Cells[i].Points);
+            Assert.Equal(cells[i].EnumerateArray().Select(x => x.GetInt32()).ToArray(), s.Cells[i].Corners.SelectMany(p => new[] { (int)p.X, (int)p.Y }).ToArray());
         Assert.Equal(r.GetProperty("score").GetSingle(), s.Score, 4);
 
         PaddleOcrTableText[] lines = r.GetProperty("ocr").EnumerateArray().Select(o =>
@@ -229,7 +230,7 @@ public class V3PostprocessTests(ITestOutputHelper output)
         Assert.Equal(shape[3], rw);
         Assert.Equal(shape[2], rh);
         float[] input = new float[3 * rw * rh];
-        PPOCRPreprocessV3.SealDetection(px, w, h, w * 3, ImagePixelFormat.Bgr24, rw, rh, input, nhwc: false);
+        PPOCRPreprocessDocument.SealDetection(px, w, h, w * 3, ImagePixelFormat.Bgr24, rw, rh, input, nhwc: false);
         (double max, double mean) = CompareSamples(g.GetProperty("input"), input);
         output.WriteLine($"seal input: max {max:g4}, mean {mean:g4}");
         Assert.True(max < 1e-4, $"max {max}");
@@ -249,9 +250,10 @@ public class V3PostprocessTests(ITestOutputHelper output)
 
             // rectified crop of the golden polygon: same orientation and roughly the same size
             Vector2[] poly = expected.Select(p => new Vector2((float)p.X, (float)p.Y)).ToArray();
-            byte[] crop = SealRectifier.Crop(px, w, h, w * 3, ImagePixelFormat.Bgr24, poly, out int cw, out int ch);
+            PaddleOcrImage crop = SealRectifier.Crop(px, w, h, w * 3, ImagePixelFormat.Bgr24, poly);
+            int cw = crop.Width, ch = crop.Height;
             if (Environment.GetEnvironmentVariable("SIMDOCR_V3_DUMP") is { Length: > 0 } dump)
-                WritePpm(Path.Combine(dump, $"seal-{i}.ppm"), crop, cw, ch);
+                WritePpm(Path.Combine(dump, $"seal-{i}.ppm"), crop.Pixels, cw, ch);
             int ew = lines[i].GetProperty("cropSize")[0].GetInt32(), eh = lines[i].GetProperty("cropSize")[1].GetInt32();
             output.WriteLine($"  crop {cw}x{ch} vs PaddleX {ew}x{eh}");
             Assert.True(Math.Abs(cw - ew) <= Math.Max(4, ew * 0.05) && Math.Abs(ch - eh) <= Math.Max(4, eh * 0.1), $"crop {cw}x{ch} vs {ew}x{eh}");
@@ -297,7 +299,7 @@ public class V3PostprocessTests(ITestOutputHelper output)
         JsonElement g = Json("unwarp.json");
         (byte[] px, int w, int h) = LoadBgr(g.GetProperty("image").GetString()!);
         float[] input = new float[3 * w * h];
-        PPOCRPreprocessV3.Unwarp(px, w, h, w * 3, ImagePixelFormat.Bgr24, input, nhwc: false);
+        PPOCRPreprocessDocument.Unwarp(px, w, h, w * 3, ImagePixelFormat.Bgr24, input, nhwc: false);
         (double max, double mean) = CompareSamples(g.GetProperty("input"), input);
         output.WriteLine($"unwarp input: max {max:g4}, mean {mean:g4}");
         Assert.True(max < 0.05 && mean < 0.01, $"max {max}, mean {mean}");
@@ -309,10 +311,10 @@ public class V3PostprocessTests(ITestOutputHelper output)
         // [3, 1, 2] BGR planes; v * 255 truncated, clamped
         float[] t = [0.5f, 1.2f, 0.999f, -0.1f, 0.00393f, 0.0039f];
         byte[] bgr = new byte[6];
-        PPOCRPreprocessV3.UnwarpOutput(t, nhwc: false, 2, 1, bgr, 6, ImagePixelFormat.Bgr24);
+        PPOCRPreprocessDocument.UnwarpOutput(t, nhwc: false, 2, 1, bgr, 6, ImagePixelFormat.Bgr24);
         Assert.Equal(new byte[] { 127, 254, 1, 255, 0, 0 }, bgr);
         byte[] rgba = new byte[8];
-        PPOCRPreprocessV3.UnwarpOutput(t, nhwc: false, 2, 1, rgba, 8, ImagePixelFormat.Rgba32);
+        PPOCRPreprocessDocument.UnwarpOutput(t, nhwc: false, 2, 1, rgba, 8, ImagePixelFormat.Rgba32);
         Assert.Equal(new byte[] { 1, 254, 127, 255, 0, 0, 255, 255 }, rgba);
     }
 

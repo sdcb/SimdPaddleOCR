@@ -165,6 +165,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     {
         if (_disposed) throw new ObjectDisposedException(nameof(GpuOcrSession));
         _lastFull = null;
+        _lastLost = null;
         if (_cpu is not null)
         {
             _cpu.Reshape(inputShape);
@@ -181,20 +182,35 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         Warm([_shape], PlanForCtcProjection && _compiled.Ctc is not null ? Kind.Ctc : Kind.Full);
     }
 
-    private IExec? _lastFull;   // the exec the last RunInternal ran (its other outputs)
+    // what the last RunInternal ran, for its other outputs: the GPU exec, or the CPU session that
+    // finished that one call after a device loss
+    private IExec? _lastFull;
+    private CpuOcrSession? _lastLost;
 
     public ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input) => RunInternal(input, 0);
 
     public ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input, int inputIndex)
     {
         if (_cpu is not null) return _cpu.RunInternal(input, inputIndex);
-        float[][]? extras = CaptureInputs(inputIndex);
-        try { return (_lastFull = Run(Kind.Full, input, inputIndex)).Output; }
+        _lastFull = null;
+        _lastLost = null;
+        float[][]? extras = null;
+        try
+        {
+            // inside the try: this may be the first compile of the shape (Metal does not prefetch)
+            extras = CaptureInputs(inputIndex);
+            return (_lastFull = Run(Kind.Full, input, inputIndex)).Output;
+        }
         catch (Exception ex)
         {
+            // the caller may have written the input into the exec's staging window (GetInput), which
+            // the fallback frees: keep a host copy first
+            float[] replay = input.ToArray();
             CpuOcrSession cpu = Fallback(ex);
             ReplayInputs(cpu, extras, inputIndex);
-            return cpu.RunInternal(input, inputIndex);
+            ReadOnlySpan<float> output = cpu.RunInternal(replay, inputIndex);
+            if (!ReferenceEquals(cpu, _cpu)) _lastLost = cpu;
+            return output;
         }
     }
 
@@ -221,6 +237,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     /// GPU run falls back to the CPU (they were written into device staging buffers).</summary>
     private float[][]? CaptureInputs(int inputIndex)
     {
+        if (_compiled.InputNames.Count == 1) return null;
         IExec e = Exec(Kind.Full);
         if (e.InputCount == 1) return null;
         // only the other inputs: the run input is replayed from the caller's span, and reading it back out of the
@@ -249,12 +266,15 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
 
     public ReadOnlySpan<float> GetOutput(int index) =>
         _cpu is not null ? _cpu.GetOutput(index)
+        : _lastLost is { } lost ? lost.GetOutput(index)
         : _lastFull is { } e ? e.GetOutput(index)
         : throw new InvalidOperationException("Run the session first.");
 
     public TensorShape GetOutputShape(int index)
     {
         if (_cpu is not null) return _cpu.GetOutputShape(index);
+        if (_lastLost is { } lost) return lost.GetOutputShape(index);
+        if (_lastFull is { } last) return new(last.GetOutputShape(index));
         try { return new(Exec(Kind.Full).GetOutputShape(index)); }
         catch (Exception ex) { return Fallback(ex).GetOutputShape(index); }
     }
@@ -582,7 +602,12 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         IExec e = Exec(kind);
         Span<float> target = e.GetInput(inputIndex);
         if (input.Length != target.Length) throw new ArgumentException("Input buffer size mismatch.", nameof(input));
-        input.CopyTo(target);
+        // callers that wrote into GetInput pass that window back: copying it onto itself would read the
+        // whole write-combined staging buffer back
+        if (!System.Runtime.CompilerServices.Unsafe.AreSame(
+                ref System.Runtime.InteropServices.MemoryMarshal.GetReference(input),
+                ref System.Runtime.InteropServices.MemoryMarshal.GetReference(target)))
+            input.CopyTo(target);
         long t0 = EngineProfiler.Enabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         e.Run();
         if (EngineProfiler.Enabled) EngineProfiler.Record(_metal ? "MetalRun" : "VulkanRun", System.Diagnostics.Stopwatch.GetTimestamp() - t0);
@@ -626,8 +651,12 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         return null;
     }
 
+    /// <summary>Tests: called before every exec lookup; a returned exception is thrown as a GPU failure.</summary>
+    internal Func<Exception?>? FaultInjection { get; set; }
+
     private IExec Exec(Kind kind)
     {
+        if (FaultInjection?.Invoke() is { } fault) throw fault;
         string key = $"{kind}:{string.Join("x", _shape)}";
         for (int i = 0; i < _execs.Count; i++)
             if (_execs[i].key == key)
@@ -714,6 +743,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
             foreach (var (_, e) in _execs)
                 try { e.Dispose(); } catch { /* device may be lost */ }
             _execs.Clear();
+            _lastFull = null;
             try { _runner?.Dispose(); } catch { /* lost device */ }
             _runner = null;
             try { _mtlRunner?.Dispose(); } catch { /* lost device */ }

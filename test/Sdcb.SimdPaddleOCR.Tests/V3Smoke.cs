@@ -213,7 +213,7 @@ internal static class V3Smoke
             {
                 int worst = 0;
                 for (int i = 0; i < cells.Length; i++)
-                    for (int k = 0; k < 8; k++) worst = Math.Max(worst, Math.Abs(s.Cells[i].Points[k] - cells[i][k]));
+                    for (int k = 0; k < 8; k++) worst = Math.Max(worst, Math.Abs((int)(k % 2 == 0 ? s.Cells[i].Corners[k / 2].X : s.Cells[i].Corners[k / 2].Y) - cells[i][k]));
                 if (worst > cornerTolerance) problem = $"cell corner off by {worst} px";
             }
 
@@ -229,13 +229,7 @@ internal static class V3Smoke
             // end to end with PP-OCRv6 tiny reading the text (its text differs from PaddleX's server OCR)
             long t2 = Stopwatch.GetTimestamp();
             PaddleOcrResult text = ocr.Run(px, w, h);
-            PaddleOcrTableText[] lines = text.Lines.Select(l =>
-            {
-                float x1 = Math.Min(Math.Min(l.Box.X1, l.Box.X2), Math.Min(l.Box.X3, l.Box.X4)), y1 = Math.Min(Math.Min(l.Box.Y1, l.Box.Y2), Math.Min(l.Box.Y3, l.Box.Y4));
-                float x2 = Math.Max(Math.Max(l.Box.X1, l.Box.X2), Math.Max(l.Box.X3, l.Box.X4)), y2 = Math.Max(Math.Max(l.Box.Y1, l.Box.Y2), Math.Max(l.Box.Y3, l.Box.Y4));
-                return new PaddleOcrTableText(x1, y1, x2, y2, l.Text);
-            }).ToArray();
-            string e2e = PaddleOcrTableRecognition.Merge(s, lines, 0, 0, w, h);
+            string e2e = PaddleOcrTableRecognition.Merge(s, text.Lines);
             double e2eMs = Stopwatch.GetElapsedTime(t2).TotalMilliseconds + ms;
 
             if (problem is not null) failed++;
@@ -284,7 +278,7 @@ internal static class V3Smoke
         using PaddleOcrModelSet models = PaddleOcrModelSet.Load(Models.ChineseV6Medium.ChineseV6MediumModels.Default);
         using var recognizer = new PaddleOcrRecognizer(models.RecognitionModel, models.DictionaryUtf8.Span,
             new PaddleOcrRecognizerOptions { Backend = o.Backend });
-        var seal = new PaddleOcrSealRecognition(detector, recognizer);
+        var seal = new PaddleOcrSealRecognizer(detector, recognizer);
 
         long t1 = Stopwatch.GetTimestamp();
         PaddleOcrSealLine[] lines = seal.Run(px, w, h);

@@ -48,6 +48,10 @@ internal sealed class OcrSessionPool : IDisposable
             return;
         }
         _sessions.Add(session);
+        // a Dispose that ran between the check above and Add has already drained the bag
+        if (_disposed)
+            while (_sessions.TryTake(out IOcrSession? late))
+                late.Dispose();
     }
 
     public void Dispose()

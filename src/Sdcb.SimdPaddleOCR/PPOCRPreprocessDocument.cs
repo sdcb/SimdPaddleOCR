@@ -7,7 +7,7 @@ namespace Sdcb.SimdPaddleOCR;
 /// PaddleX 3.7 preprocessing of the 3.0 models. Normalizations are evaluated the way PaddleX does in
 /// float32: <c>v * (float)(scale / std) + (float)(-mean / std)</c>.
 /// </summary>
-internal static class PPOCRPreprocessV3
+internal static class PPOCRPreprocessDocument
 {
     private static readonly double[] ImageNetMean = [0.485, 0.456, 0.406], ImageNetStd = [0.229, 0.224, 0.225];
 
@@ -26,9 +26,9 @@ internal static class PPOCRPreprocessV3
 
     /// <summary>
     /// PP-DocLayoutV3: RGB, <c>cv2.resize</c> to 800 x 800 with INTER_CUBIC (no aspect ratio), <c>/255</c>,
-    /// NCHW. Returns the <c>scale_factor</c> input (<c>[800 / h, 800 / w]</c>).
+    /// NCHW.
     /// </summary>
-    internal static (float ScaleY, float ScaleX) Layout(ReadOnlySpan<byte> source, int width, int height, int stride,
+    internal static void Layout(ReadOnlySpan<byte> source, int width, int height, int stride,
         ImagePixelFormat format, Span<float> output, bool nhwc, int threads = 1)
     {
         const int size = LayoutSize, plane = size * size;
@@ -44,8 +44,11 @@ internal static class PPOCRPreprocessV3
                 output[plane + i] = Unit(rgb[i * 3 + 1]);
                 output[2 * plane + i] = Unit(rgb[i * 3 + 2]);
             }
-        return ((float)((double)size / height), (float)((double)size / width));
     }
+
+    /// <summary>The layout model's <c>scale_factor</c> input: <c>[800 / h, 800 / w]</c>.</summary>
+    internal static (float ScaleY, float ScaleX) LayoutScale(int width, int height) =>
+        ((float)((double)LayoutSize / height), (float)((double)LayoutSize / width));
 
     // ---------------------------------------------------------------- SLANet_plus
     /// <summary>

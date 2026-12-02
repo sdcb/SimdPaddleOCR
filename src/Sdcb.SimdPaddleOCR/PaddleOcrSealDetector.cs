@@ -5,7 +5,7 @@ namespace Sdcb.SimdPaddleOCR;
 /// <summary>
 /// Seal (stamp) text detector for PP-OCRv4_mobile_seal_det (<c>Sdcb.SimdPaddleOCR.Models.SealDetection</c>):
 /// a DB detector whose regions are polygons, so the curved text around a round or oval stamp comes out as
-/// one outline per arc. <see cref="PaddleOcrSealRecognition"/> straightens and reads them. Standalone
+/// one outline per arc. <see cref="PaddleOcrSealRecognizer"/> straightens and reads them. Standalone
 /// stage, not part of <see cref="PaddleOcrAll"/>:
 /// <code>
 /// using var detector = new PaddleOcrSealDetector(SealDetectionModel.OpenRead());
@@ -16,12 +16,8 @@ namespace Sdcb.SimdPaddleOCR;
 /// </summary>
 public sealed class PaddleOcrSealDetector : IDisposable
 {
-    private readonly CompiledModel _compiled;
-    private readonly OcrSessionPool _pool;
+    private readonly ModelHost _host;
     private readonly PaddleOcrSealDetectorOptions _options;
-    private readonly bool _ownsModel;
-    private readonly int _threads;
-    private bool _disposed;
 
     /// <summary>Uses a loaded seal detection model; the caller owns <paramref name="model"/>.</summary>
     public PaddleOcrSealDetector(Model model, PaddleOcrSealDetectorOptions? options = null)
@@ -40,27 +36,19 @@ public sealed class PaddleOcrSealDetector : IDisposable
 
     private PaddleOcrSealDetector(Model model, PaddleOcrSealDetectorOptions? options, bool ownsModel)
     {
-        if (model is null) throw new ArgumentNullException(nameof(model));
-        _options = options ?? new PaddleOcrSealDetectorOptions();
-        _ownsModel = ownsModel;
-        try
+        PaddleOcrSealDetectorOptions o = _options = options ?? new PaddleOcrSealDetectorOptions();
+        _host = new ModelHost(nameof(PaddleOcrSealDetector), model, ownsModel, o, threads =>
         {
-            if (_options.IntraOpThreads is < 0 or > 16 || _options.MaxPooledSessions < 0 || _options.MaxImagePixels < 1 ||
-                _options.LimitSideLength < 32 || _options.MaxSideLimit < _options.LimitSideLength ||
-                !(_options.Threshold is > 0 and < 1) || !(_options.BoxThreshold is >= 0 and <= 1) || !(_options.UnclipRatio >= 0))
-                throw new ArgumentOutOfRangeException(nameof(options));
-            _threads = _options.IntraOpThreads == 0 ? Math.Min(Environment.ProcessorCount, 4) : _options.IntraOpThreads;
+            if (o.LimitSideLength < 32 || o.MaxSideLimit < o.LimitSideLength)
+                throw new ArgumentOutOfRangeException(nameof(options), "Need 32 <= LimitSideLength <= MaxSideLimit.");
+            if (!(o.Threshold is > 0 and < 1) || !(o.BoxThreshold is >= 0 and <= 1))
+                throw new ArgumentOutOfRangeException(nameof(options), "Threshold must be in (0, 1) and BoxThreshold in [0, 1].");
+            if (!(o.UnclipRatio > 0) || !MathCompat.IsFinite(o.UnclipRatio))
+                throw new ArgumentOutOfRangeException(nameof(options), "UnclipRatio must be positive and finite.");
             // the seal model's neck reaches activations in the thousands: fp16 GPU storage moved the
             // probability map by up to ~0.5 at border pixels, so GPU plans keep fp32 activations
-            _compiled = new CompiledModel(model, _threads, releaseInput: true, exactStorage: true);
-            _pool = new OcrSessionPool(_compiled, _options.Backend, _options.MaxPooledSessions);
-        }
-        catch
-        {
-            _compiled?.Dispose();
-            if (ownsModel) model.Dispose();
-            throw;
-        }
+            return new CompiledModel(model, threads, releaseInput: true, exactStorage: true);
+        });
     }
 
     /// <summary>
@@ -70,22 +58,14 @@ public sealed class PaddleOcrSealDetector : IDisposable
     public PaddleOcrSealRegion[] Detect(ReadOnlySpan<byte> source, int width, int height,
         int stride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
     {
-        if (_disposed) throw new ObjectDisposedException(nameof(PaddleOcrSealDetector));
-        if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
-        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
-        stride = ImagePixels.ResolveStride(width, stride, format);
-        if ((long)width * height > _options.MaxImagePixels)
-            throw new InvalidOperationException("Source image exceeds MaxImagePixels.");
-        if (source.Length < (long)stride * (height - 1) + (long)width * ImagePixels.BytesPerPixel(format))
-            throw new ArgumentException("Source buffer is too small.", nameof(source));
-
+        stride = _host.ValidateSource(source, width, height, stride, format);
         (int rw, int rh) = SealPostprocess.ComputeSize(width, height, _options.LimitSideLength, _options.MaxSideLimit);
-        IOcrSession session = _pool.Rent();
+        IOcrSession session = _host.Rent();
         try
         {
             session.Reshape([1, 3, rh, rw]);
-            PPOCRPreprocessV3.SealDetection(source, width, height, stride, format, rw, rh,
-                session.InputData, session.InputIsNhwc, _threads);
+            PPOCRPreprocessDocument.SealDetection(source, width, height, stride, format, rw, rh,
+                session.InputData, session.InputIsNhwc, _host.Threads);
             ReadOnlySpan<float> map = session.RunInternal(session.InputData);
             int[] dims = session.OutputShape.Dimensions;
             int mapH = dims[^2], mapW = dims[^1];
@@ -95,29 +75,24 @@ public sealed class PaddleOcrSealDetector : IDisposable
         }
         finally
         {
-            _pool.Return(session);
+            _host.Pool.Return(session);
         }
     }
 
     /// <summary>
     /// Cuts one detected region out of the source image as an upright text-line image (BGR24, tightly
     /// packed): a rotated rectangle when the outline is nearly rectangular, otherwise the curved text
-    /// unrolled segment by segment (PaddleX <c>AutoRectifier</c>).
+    /// unrolled segment by segment (PaddleX <c>AutoRectifier</c>). A degenerate outline (fewer than 3
+    /// points, or collapsed to a line) gives an empty image.
     /// </summary>
-    public static byte[] Rectify(ReadOnlySpan<byte> source, int width, int height, PaddleOcrSealRegion region,
-        out int lineWidth, out int lineHeight, int stride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
+    public static PaddleOcrImage Rectify(ReadOnlySpan<byte> source, int width, int height, PaddleOcrSealRegion region,
+        int stride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
     {
         if (region is null) throw new ArgumentNullException(nameof(region));
-        stride = ImagePixels.ResolveStride(width, stride, format);
-        return SealRectifier.Crop(source, width, height, stride, format, region.Polygon, out lineWidth, out lineHeight);
+        stride = ImagePixels.ValidateSource(source, width, height, stride, format);
+        return SealRectifier.Crop(source, width, height, stride, format, region.Polygon);
     }
 
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        _pool.Dispose();
-        _compiled.Dispose();
-        if (_ownsModel) _compiled.Model.Dispose();
-    }
+    /// <summary>Releases the compiled model and pooled sessions (and the model when this instance loaded it).</summary>
+    public void Dispose() => _host.Dispose();
 }

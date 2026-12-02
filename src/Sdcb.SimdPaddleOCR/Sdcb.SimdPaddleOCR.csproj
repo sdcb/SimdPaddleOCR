@@ -4,6 +4,9 @@
     <AssemblyName>Sdcb.SimdPaddleOCR</AssemblyName>
     <RootNamespace>Sdcb.SimdPaddleOCR</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- ship the XML docs in the package; members without docs (mostly V6 records) are not warned about -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

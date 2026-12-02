@@ -6,13 +6,13 @@ namespace Sdcb.SimdPaddleOCR.Kernels;
 /// <c>cv2.resize(..., INTER_CUBIC)</c> on 8-bit images: A = -0.75 coefficients quantized to 11 bits,
 /// integer horizontal pass with replicated borders, vertical pass in float with round-half-even
 /// (OpenCV's SIMD <c>VResizeCubicVec_32s8u</c>). Output is 3 bytes per pixel in B, G, R order, or
-/// R, G, B when <paramref name="rgb"/> is set.
+/// R, G, B when <c>rgb</c> is set.
 /// </summary>
 internal static class ResizeCubic
 {
     private const int CoefScale = 2048;
 
-    public static void Resize(ReadOnlySpan<byte> source, int width, int height, int stride, ImagePixelFormat format,
+    public static unsafe void Resize(ReadOnlySpan<byte> source, int width, int height, int stride, ImagePixelFormat format,
         int outWidth, int outHeight, Span<byte> destination, bool rgb, int threads = 1)
     {
         if (outWidth <= 0 || outHeight <= 0) throw new ArgumentOutOfRangeException(nameof(outWidth));
@@ -52,47 +52,73 @@ internal static class ResizeCubic
             }
         }
 
-        // horizontal pass, cached per source row
-        byte[] src = source.Slice(0, (height - 1) * stride + width * bpp).ToArray();
-        int[][] rows = new int[height][];
-        int[] HRow(int sy)
-        {
-            int[]? r = Volatile.Read(ref rows[sy]);
-            if (r is not null) return r;
-            r = new int[outWidth * 3];
-            int o = sy * stride;
-            for (int dx = 0; dx < outWidth; dx++)
-            {
-                int s0 = 0, s1 = 0, s2 = 0;
-                for (int k = 0; k < 4; k++)
-                {
-                    int p = o + xofs[dx * 4 + k] * bpp;
-                    int a = alpha[dx * 4 + k];
-                    s0 += src[p] * a; s1 += src[p + 1] * a; s2 += src[p + 2] * a;
-                }
-                if (swap) (s0, s2) = (s2, s0);
-                r[dx * 3] = s0; r[dx * 3 + 1] = s1; r[dx * 3 + 2] = s2;
-            }
-            Interlocked.CompareExchange(ref rows[sy], r, null);
-            return rows[sy];
-        }
+        if (source.Length < (long)(height - 1) * stride + (long)width * bpp)
+            throw new ArgumentException("Source buffer is too small.", nameof(source));
 
-        byte[] dst = new byte[outWidth * outHeight * 3];
-        void Row(int dy)
+        // Output rows run in contiguous chunks (one per thread). A chunk walks its rows top-down, so the
+        // source rows it needs advance monotonically: 4 cached horizontal rows are enough (a few rows at
+        // chunk edges are computed twice). Integer math, so the result does not depend on the split.
+        int chunks = threads > 1 && outHeight >= 64 ? Math.Min(threads, outHeight / 16) : 1;
+        int rowLength = outWidth * 3;
+        fixed (byte* sp = source)
+        fixed (byte* dp = destination)
         {
-            int[] r0 = HRow(yofs[dy * 4]), r1 = HRow(yofs[dy * 4 + 1]), r2 = HRow(yofs[dy * 4 + 2]), r3 = HRow(yofs[dy * 4 + 3]);
-            float b0 = beta[dy * 4], b1 = beta[dy * 4 + 1], b2 = beta[dy * 4 + 2], b3 = beta[dy * 4 + 3];
-            int o = dy * outWidth * 3;
-            for (int i = 0; i < outWidth * 3; i++)
+            nint srcAddress = (nint)sp, dstAddress = (nint)dp;
+            void Chunk(int chunk)
             {
-                float v = r0[i] * b0 + (r1[i] * b1 + (r2[i] * b2 + r3[i] * b3));
-                int iv = (int)Math.Round(v, MidpointRounding.ToEven);
-                dst[o + i] = (byte)(iv < 0 ? 0 : iv > 255 ? 255 : iv);
+                byte* src = (byte*)srcAddress, dst = (byte*)dstAddress;
+                int y0 = (int)((long)outHeight * chunk / chunks), y1 = (int)((long)outHeight * (chunk + 1) / chunks);
+                int[][] cache = [new int[rowLength], new int[rowLength], new int[rowLength], new int[rowLength]];
+                int[] cached = [-1, -1, -1, -1];
+                int[] HRow(int sy, int dy)
+                {
+                    for (int k = 0; k < 4; k++)
+                        if (cached[k] == sy) return cache[k];
+                    // evict a slot this output row does not read
+                    int slot = 0;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int key = cached[k];
+                        if (key != yofs[dy * 4] && key != yofs[dy * 4 + 1] && key != yofs[dy * 4 + 2] && key != yofs[dy * 4 + 3])
+                        {
+                            slot = k;
+                            break;
+                        }
+                    }
+                    int[] r = cache[slot];
+                    byte* row = src + (long)sy * stride;
+                    for (int dx = 0; dx < outWidth; dx++)
+                    {
+                        int s0 = 0, s1 = 0, s2 = 0;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            byte* q = row + xofs[dx * 4 + k] * bpp;
+                            int w = alpha[dx * 4 + k];
+                            s0 += q[0] * w; s1 += q[1] * w; s2 += q[2] * w;
+                        }
+                        if (swap) (s0, s2) = (s2, s0);
+                        r[dx * 3] = s0; r[dx * 3 + 1] = s1; r[dx * 3 + 2] = s2;
+                    }
+                    cached[slot] = sy;
+                    return r;
+                }
+                for (int dy = y0; dy < y1; dy++)
+                {
+                    int[] r0 = HRow(yofs[dy * 4], dy), r1 = HRow(yofs[dy * 4 + 1], dy),
+                        r2 = HRow(yofs[dy * 4 + 2], dy), r3 = HRow(yofs[dy * 4 + 3], dy);
+                    float b0 = beta[dy * 4], b1 = beta[dy * 4 + 1], b2 = beta[dy * 4 + 2], b3 = beta[dy * 4 + 3];
+                    byte* o = dst + (long)dy * rowLength;
+                    for (int i = 0; i < rowLength; i++)
+                    {
+                        float v = r0[i] * b0 + (r1[i] * b1 + (r2[i] * b2 + r3[i] * b3));
+                        int iv = (int)Math.Round(v, MidpointRounding.ToEven);
+                        o[i] = (byte)(iv < 0 ? 0 : iv > 255 ? 255 : iv);
+                    }
+                }
             }
+            if (chunks > 1) Parallel.For(0, chunks, new ParallelOptions { MaxDegreeOfParallelism = threads }, Chunk);
+            else Chunk(0);
         }
-        if (threads > 1 && outHeight >= 64) Parallel.For(0, outHeight, new ParallelOptions { MaxDegreeOfParallelism = threads }, Row);
-        else for (int dy = 0; dy < outHeight; dy++) Row(dy);
-        dst.AsSpan().CopyTo(destination);
     }
 
     private static void Coefficients(float x, Span<float> c)

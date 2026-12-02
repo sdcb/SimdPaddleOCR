@@ -157,3 +157,24 @@ public static class PaddleOcrBidi
         return C.ON;
     }
 }
+
+/// <summary>
+/// How <see cref="PaddleOcrRecognizer"/> orders right-to-left text. CTC models read a line left to
+/// right, so their raw output is in visual order.
+/// </summary>
+public enum PaddleOcrBidiMode
+{
+    /// <summary>
+    /// <see cref="VisualToLogical"/> when the dictionary contains right-to-left letters (Arabic,
+    /// Persian, Urdu, Hebrew, ...), otherwise <see cref="None"/>.
+    /// </summary>
+    Auto = 0,
+    /// <summary>Text is returned in the order the model emits it (visual, left to right).</summary>
+    None = 1,
+    /// <summary>
+    /// Text is reordered from visual to logical (reading / storage) order with
+    /// <see cref="PaddleOcrBidi.VisualToLogical"/>, as PaddleX does for the Arabic model.
+    /// <see cref="PaddleOcrRecognitionResult.CtcSpans"/> stay in visual order.
+    /// </summary>
+    VisualToLogical = 2,
+}

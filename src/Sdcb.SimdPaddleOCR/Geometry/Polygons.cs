@@ -247,6 +247,7 @@ internal static class Polygons
         long count = 0;
         List<double> xs = new();
         int n = poly.Length;
+        bool[] seen = new bool[xmax - xmin + 1];
         for (int y = ymin; y <= ymax; y++)
         {
             // scanline at the pixel row; edges are inclusive like cv2.fillPoly's
@@ -260,7 +261,7 @@ internal static class Polygons
             }
             xs.Sort();
             int row = y * width;
-            bool[] seen = new bool[xmax - xmin + 1];
+            Array.Clear(seen, 0, seen.Length);
             for (int k = 0; k + 1 < xs.Count; k += 2)
             {
                 int x0 = Math.Max(xmin, (int)Math.Round(xs[k])), x1 = Math.Min(xmax, (int)Math.Round(xs[k + 1]));

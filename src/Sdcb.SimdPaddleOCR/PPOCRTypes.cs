@@ -241,7 +241,9 @@ public readonly record struct PaddleOcrRecognitionResult(string Text, float Scor
     public int TensorWidth { get; init; }
 
     /// <summary>
-    /// One <see cref="PaddleOcrCtcSpan"/> per emitted token, in reading order.
+    /// One <see cref="PaddleOcrCtcSpan"/> per emitted token, in visual (left-to-right) order; for
+    /// right-to-left text reordered by <see cref="PaddleOcrBidiMode.VisualToLogical"/> this differs from
+    /// the order of <see cref="Text"/>.
     /// Null when this call did not pass <c>returnCtcAlignment: true</c>.
     /// An empty array means alignment was captured and the line emitted nothing.
     /// </summary>

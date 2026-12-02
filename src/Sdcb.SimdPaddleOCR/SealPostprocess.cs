@@ -10,6 +10,9 @@ namespace Sdcb.SimdPaddleOCR;
 /// </summary>
 internal static class SealPostprocess
 {
+    private const double ContourEpsilonRatio = 0.002;   // approxPolyDP epsilon / contour length
+    private const int MinSize = 3;                      // DB min_size (PaddleX keeps boxes with side >= min_size + 2)
+
     /// <summary>
     /// PaddleX <c>DetResizeForTest</c> as the seal model gets it (<c>limit_side_len=736</c>,
     /// <c>limit_type="min"</c>, <c>max_side_limit=4000</c>): the short side is raised to 736, then both
@@ -46,7 +49,7 @@ internal static class SealPostprocess
         for (int c = 0; c < Math.Min(contours.Count, maxCandidates); c++)
         {
             IntPoint[] contour = contours[c];
-            double epsilon = 0.002 * Contours.ArcLength(contour, true);
+            double epsilon = ContourEpsilonRatio * Contours.ArcLength(contour, true);
             IntPoint[] points = Contours.ApproxPolyClosed(contour, epsilon);
             if (points.Length < 4) continue;
             float score = Polygons.MeanInPolygon(map, mapWidth, mapHeight, points);
@@ -57,7 +60,7 @@ internal static class SealPostprocess
             if (length <= 0) continue;
             PointD[] expanded = Offset(poly, area * unclipRatio / length);
             if (expanded.Length < 3) continue;
-            if (Polygons.MiniBox(expanded).ShortSide < 3 + 2) continue;
+            if (Polygons.MiniBox(expanded).ShortSide < MinSize + 2) continue;
 
             Vector2[] outline = new Vector2[expanded.Length];
             for (int i = 0; i < expanded.Length; i++)
@@ -137,42 +140,60 @@ internal static class SealPostprocess
 /// </summary>
 internal static class SealRectifier
 {
-    public static byte[] Crop(ReadOnlySpan<byte> source, int width, int height, int stride, ImagePixelFormat format,
-        ReadOnlySpan<Vector2> polygon, out int outWidth, out int outHeight)
+    // PaddleX AutoRectifier constants
+    private const double RectangleIoU = 0.7;      // outlines this close to their min-area box are cut as a box
+    private const int CurvePoints = 15;           // points per resampled top / bottom curve
+    private const double HeadTailOrientation = 2.0;
+
+    public static PaddleOcrImage Crop(ReadOnlySpan<byte> source, int width, int height, int stride, ImagePixelFormat format,
+        ReadOnlySpan<Vector2> polygon)
     {
+        if (polygon.Length < 3) return PaddleOcrImage.Empty;
         PointD[] pts = new PointD[polygon.Length];
         for (int i = 0; i < pts.Length; i++) pts[i] = new((int)polygon[i].X, (int)polygon[i].Y);
 
-        (PointD[] box, _) = Polygons.MiniBox(pts);
-        if (pts.Length < 4 || !Polygons.IsSimple(pts) ||
-            Polygons.IntersectionArea(pts, box) / (Union(pts, box) + 1e-10) >= 0.7)
-            return MinAreaCrop(source, width, height, stride, format, box, out outWidth, out outHeight);
+        (PointD[] box, double shortSide) = Polygons.MiniBox(pts);
+        if (!(shortSide >= 1)) return PaddleOcrImage.Empty;   // collinear / collapsed outline
+        bool rectangular = pts.Length < 4 || !Polygons.IsSimple(pts) ||
+            Polygons.IntersectionArea(pts, box) / (Union(pts, box) + 1e-10) >= RectangleIoU;
+        PaddleOcrImage? curved = rectangular ? null : TryCurvedCrop(source, width, height, stride, format, pts);
+        if (curved is { IsEmpty: false }) return curved;
+        try
+        {
+            return MinAreaCrop(source, width, height, stride, format, box);
+        }
+        catch (InvalidDataException)
+        {
+            return PaddleOcrImage.Empty;   // the box collapses after clipping to the image
+        }
+    }
 
+    /// <summary>The curved text unrolled segment by segment, or null when the outline does not split into two curves.</summary>
+    private static PaddleOcrImage? TryCurvedCrop(ReadOnlySpan<byte> source, int width, int height, int stride,
+        ImagePixelFormat format, PointD[] pts)
+    {
         PointD[] sample = SampleGroups(pts);
         for (int i = 0; i < sample.Length; i++) sample[i] = new((int)sample[i].X, (int)sample[i].Y);
-        if (sample.Length < 4)
-            return MinAreaCrop(source, width, height, stride, format, box, out outWidth, out outHeight);
+        if (sample.Length < 4) return null;
 
-        (int[] head, int[] tail) = FindHeadTail(sample, 2.0);
+        (int[] head, int[] tail) = FindHeadTail(sample, HeadTailOrientation);
         PointD[] pad = [.. sample, .. sample];
         int t1 = tail[1] < 1 ? sample.Length : tail[1];
         PointD[] top = Sub(pad, head[1], t1);
         PointD[] bottom = Sub(pad, t1, head[1] + sample.Length);
-        if (top.Length < 2 || bottom.Length < 2)
-            return MinAreaCrop(source, width, height, stride, format, box, out outWidth, out outHeight);
-        PointD[] topLine = Resample(top, 15), bottomLine = Resample(bottom, 15);
+        if (top.Length < 2 || bottom.Length < 2) return null;
+        PointD[] topLine = Resample(top, CurvePoints), bottomLine = Resample(bottom, CurvePoints);
         if (Mean(topLine).Y - Mean(bottomLine).Y > 0) (topLine, bottomLine) = (bottomLine, topLine);
         PointD[] points = [.. topLine, .. bottomLine];
         for (int i = 0; i < points.Length; i++) points[i] = new((float)points[i].X, (float)points[i].Y);
-        if (points.Length < 10 || points.Length % 2 != 0)
-            return MinAreaCrop(source, width, height, stride, format, box, out outWidth, out outHeight);
+        if (points.Length < 10 || points.Length % 2 != 0) return null;
         try
         {
-            return Homography(source, width, height, stride, format, points, out outWidth, out outHeight);
+            return Homography(source, width, height, stride, format, points);
         }
         catch (InvalidOperationException)
         {
-            return MinAreaCrop(source, width, height, stride, format, box, out outWidth, out outHeight);
+            return null;
         }
     }
 
@@ -194,12 +215,13 @@ internal static class SealRectifier
         return new(x / p.Length, y / p.Length);
     }
 
-    private static byte[] MinAreaCrop(ReadOnlySpan<byte> source, int width, int height, int stride, ImagePixelFormat format,
-        PointD[] box, out int outWidth, out int outHeight)
+    private static PaddleOcrImage MinAreaCrop(ReadOnlySpan<byte> source, int width, int height, int stride, ImagePixelFormat format,
+        PointD[] box)
     {
         PaddleOcrDetectionBox b = new((float)box[0].X, (float)box[0].Y, (float)box[1].X, (float)box[1].Y,
             (float)box[2].X, (float)box[2].Y, (float)box[3].X, (float)box[3].Y, 1);
-        return PPOCRCrop.Extract(source, width, height, stride, b, out outWidth, out outHeight, format);
+        byte[] pixels = PPOCRCrop.Extract(source, width, height, stride, b, out int w, out int h, format);
+        return new PaddleOcrImage(pixels, w, h);
     }
 
     // sample_points_on_bbox: merge runs of short edges into their mean point
@@ -348,8 +370,8 @@ internal static class SealRectifier
     }
 
     // CurveTextRectifier(mode="homography"): horizontal_text_process / vertical_text_process + dc_homo
-    private static byte[] Homography(ReadOnlySpan<byte> source, int width, int height, int stride, ImagePixelFormat format,
-        PointD[] points, out int outWidth, out int outHeight)
+    private static PaddleOcrImage Homography(ReadOnlySpan<byte> source, int width, int height, int stride, ImagePixelFormat format,
+        PointD[] points)
     {
         double xmin = points.Min(p => (int)p.X), xmax = points.Max(p => (int)p.X);
         double ymin = points.Min(p => (int)p.Y), ymax = points.Max(p => (int)p.Y);
@@ -383,6 +405,7 @@ internal static class SealRectifier
             parts.Add((WarpLinear(source, width, height, stride, format, quad, dst, cw, ch), cw, ch));
         }
         int totalW = parts.Sum(p => p.W), maxH = parts.Max(p => p.H);
+        if (totalW <= 0 || maxH <= 0) return PaddleOcrImage.Empty;
         byte[] stitched = new byte[checked(totalW * maxH * 3)];
         int st = 0;
         foreach ((byte[] px, int w, int h) in parts)
@@ -390,21 +413,19 @@ internal static class SealRectifier
             for (int y = 0; y < h; y++) Buffer.BlockCopy(px, y * w * 3, stitched, (y * totalW + st) * 3, w * 3);
             st += w;
         }
-        if (horizontal)
-        {
-            outWidth = totalW; outHeight = maxH;
-            return stitched;
-        }
+        if (horizontal) return new PaddleOcrImage(stitched, totalW, maxH);
         // np.rot90(image, 3): 90° clockwise
-        outWidth = maxH; outHeight = totalW;
+        int outWidth = maxH;
         byte[] rotated = new byte[stitched.Length];
         for (int y = 0; y < maxH; y++)
             for (int x = 0; x < totalW; x++)
             {
-                int nx = maxH - 1 - y, ny = x;
-                Buffer.BlockCopy(stitched, (y * totalW + x) * 3, rotated, (ny * outWidth + nx) * 3, 3);
+                int s0 = (y * totalW + x) * 3, d0 = (x * outWidth + maxH - 1 - y) * 3;
+                rotated[d0] = stitched[s0];
+                rotated[d0 + 1] = stitched[s0 + 1];
+                rotated[d0 + 2] = stitched[s0 + 2];
             }
-        return rotated;
+        return new PaddleOcrImage(rotated, outWidth, totalW);
     }
 
     /// <summary><c>cv2.warpPerspective(INTER_LINEAR, BORDER_CONSTANT=0)</c> of the <paramref name="src"/> quad onto <paramref name="dst"/>; BGR output.</summary>

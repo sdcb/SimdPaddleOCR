@@ -72,20 +72,20 @@ internal static class LayoutPostprocess
 
     public static PaddleOcrLayoutRegion[] Run(ReadOnlySpan<float> boxes, int rows, LayoutMaskSource? masks,
         int maskWidth, int maskHeight, int imageWidth, int imageHeight, IReadOnlyList<string> labels,
-        Func<int, float> threshold, int scaleWidth = 800, int scaleHeight = 800) =>
+        Func<int, float> threshold) =>
         Run(boxes, rows, masks is null ? default : new LayoutMasks(masks), maskWidth, maskHeight,
-            imageWidth, imageHeight, labels, threshold, scaleWidth, scaleHeight);
+            imageWidth, imageHeight, labels, threshold);
 
     /// <summary>Same, with the masks as one dense <c>[N, S, S]</c> buffer (row <c>i</c> at <c>i * maskArea</c>).</summary>
     public static PaddleOcrLayoutRegion[] Run(ReadOnlySpan<float> boxes, int rows, ReadOnlySpan<float> masks,
         int maskArea, int maskWidth, int maskHeight, int imageWidth, int imageHeight, IReadOnlyList<string> labels,
-        Func<int, float> threshold, int scaleWidth = 800, int scaleHeight = 800) =>
+        Func<int, float> threshold) =>
         Run(boxes, rows, new LayoutMasks(masks, maskArea), maskWidth, maskHeight,
-            imageWidth, imageHeight, labels, threshold, scaleWidth, scaleHeight);
+            imageWidth, imageHeight, labels, threshold);
 
     private static PaddleOcrLayoutRegion[] Run(ReadOnlySpan<float> boxes, int rows, LayoutMasks masks,
         int maskWidth, int maskHeight, int imageWidth, int imageHeight, IReadOnlyList<string> labels,
-        Func<int, float> threshold, int scaleWidth, int scaleHeight)
+        Func<int, float> threshold)
     {
         if (boxes.Length < rows * 7) throw new ArgumentException("Expected [N, 7] detections.", nameof(boxes));
         // boxes[:, 2:6] = np.round(...); score > threshold and class > -1
@@ -108,7 +108,7 @@ internal static class LayoutPostprocess
         // filter_large_image: an "image" region covering (almost) the whole page is dropped
         if (dets.Count > 1)
         {
-            double areaThreshold = imageWidth > imageHeight ? 0.82 : 0.93;
+            double areaThreshold = imageWidth > imageHeight ? LargeImageAreaLandscape : LargeImageAreaPortrait;
             int imageIndex = IndexOf(labels, "image");
             double imageArea = (double)imageWidth * imageHeight;
             List<Det> kept = [];
@@ -129,7 +129,7 @@ internal static class LayoutPostprocess
         dets = dets.OrderBy(d => d.Order).ToList();
 
         if (!masks.IsEmpty)
-            ExtractPolygons(dets, masks, maskWidth, maskHeight, (double)scaleWidth / imageWidth, (double)scaleHeight / imageHeight);
+            ExtractPolygons(dets, masks, maskWidth, maskHeight, (double)maskWidth / imageWidth, (double)maskHeight / imageHeight);
 
         // restructured_boxes: clip to the image, drop empty boxes, order = position + 1
         List<Det> structured = [];
@@ -179,9 +179,9 @@ internal static class LayoutPostprocess
 
     // extract_polygon_points_by_masks + _normalize_layout_polygon("auto")
     private static void ExtractPolygons(List<Det> dets, LayoutMasks masks, int maskWidth, int maskHeight,
-        double scaleRatioW, double scaleRatioH)
+        double scaleW, double scaleH)
     {
-        double scaleW = scaleRatioW / 4, scaleH = scaleRatioH / 4;
+        // scaleW / scaleH map source pixels to mask pixels: PaddleX's scale_ratio / 4 for its 800 -> 200 masks
         // PaddleX takes max(boxes[:, 4] - boxes[:, 3]), i.e. x2 - y1 (sic), as the reference width.
         double maxBoxW = dets.Max(d => d.X2 - d.Y1);
         PointD[]? previous = null;
@@ -245,7 +245,7 @@ internal static class LayoutPostprocess
             double a = Contours.Area(contours[i]);
             if (a > bestArea) { bestArea = a; best = contours[i]; }
         }
-        double epsilon = 0.004 * Contours.ArcLength(best, true);
+        double epsilon = MaskEpsilonRatio * Contours.ArcLength(best, true);
         IntPoint[] approx = Contours.ApproxPolyClosed(best, epsilon);
         return ExtractCustomVertices(Polygons.ToPointD(approx), maxAllowedDist);
     }
@@ -375,6 +375,12 @@ internal static class LayoutPostprocess
         return rolled;
     }
 
+    // PaddleX constants
+    private const double LargeImageAreaLandscape = 0.82, LargeImageAreaPortrait = 0.93;   // filter_large_image
+    private const double MaskEpsilonRatio = 0.004;   // approxPolyDP epsilon / mask contour length
+    private const int MinBoxSide = 6;                // filter_boxes drops boxes narrower / lower than this
+    private static readonly HashSet<string> VisualLabels = ["image", "table", "seal", "chart"];
+
     // filter_boxes(boxes, layout_shape_mode="auto")
     private static List<Det> FilterBoxes(List<Det> src, bool polygons)
     {
@@ -383,7 +389,7 @@ internal static class LayoutPostprocess
         for (int i = 0; i < boxes.Count; i++)
         {
             int[] bi = boxes[i].Box;
-            if (bi[2] - bi[0] < 6 || bi[3] - bi[1] < 6) dropped.Add(i);
+            if (bi[2] - bi[0] < MinBoxSide || bi[3] - bi[1] < MinBoxSide) dropped.Add(i);
             for (int j = i + 1; j < boxes.Count; j++)
             {
                 if (dropped.Contains(i) || dropped.Contains(j)) continue;
@@ -405,11 +411,12 @@ internal static class LayoutPostprocess
                         if (Polygons.OverlapRatio(pi, pj, OverlapMode.Small) < 0.7) continue;
                     }
                     double areaI = BoxArea(bi), areaJ = BoxArea(boxes[j].Box);
-                    HashSet<string> set = [li, lj];
-                    bool visual = set.Overlaps(["image", "table", "seal", "chart"]);
-                    if (visual && set.Count > 1)
+                    // PaddleX: two different visual classes (image / table / seal / chart) both stay
+                    bool visual = VisualLabels.Contains(li) || VisualLabels.Contains(lj);
+                    if (visual && li != lj)
                     {
-                        if (!set.Contains("table") || set.IsSubsetOf(["table", "image", "seal", "chart"])) continue;
+                        bool bothVisual = VisualLabels.Contains(li) && VisualLabels.Contains(lj);
+                        if ((li != "table" && lj != "table") || bothVisual) continue;
                     }
                     if (areaI >= areaJ) dropped.Add(j);
                     else dropped.Add(i);

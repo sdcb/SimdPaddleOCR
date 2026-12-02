@@ -232,7 +232,7 @@ It is a separate step, not part of `PaddleOcrAll`; a 500×500 image takes about 
 | Table classification (wired / wireless) | `PaddleOcrTableClassifier` | `Sdcb.SimdPaddleOCR.Models.TableClassification` (6.5 MB) | `PP-LCNet_x1_0_table_cls` | [#45](https://github.com/sdcb/SimdPaddleOCR/issues/45) |
 | Table structure (HTML + cell boxes) | `PaddleOcrTableStructureRecognizer` + `PaddleOcrTableRecognition.Merge` | `Sdcb.SimdPaddleOCR.Models.TableStructure` (7.4 MB) | `SLANet_plus` | [#46](https://github.com/sdcb/SimdPaddleOCR/issues/46) |
 | Document unwarping | `PaddleOcrDocumentUnwarper` | `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` (30.2 MB) | `UVDoc` | [#47](https://github.com/sdcb/SimdPaddleOCR/issues/47) |
-| Seal (stamp) text detection and recognition | `PaddleOcrSealDetector` + `PaddleOcrSealRecognition` | `Sdcb.SimdPaddleOCR.Models.SealDetection` (4.5 MB) | `PP-OCRv4_mobile_seal_det` (exported with paddle2onnx) | [#48](https://github.com/sdcb/SimdPaddleOCR/issues/48) |
+| Seal (stamp) text detection and recognition | `PaddleOcrSealDetector` + `PaddleOcrSealRecognizer` | `Sdcb.SimdPaddleOCR.Models.SealDetection` (4.5 MB) | `PP-OCRv4_mobile_seal_det` (exported with paddle2onnx) | [#48](https://github.com/sdcb/SimdPaddleOCR/issues/48) |
 
 Pre- and post-processing are ported from PaddleX 3.7 and checked against PaddleX's own output (`test/assets/v3/goldens/`).
 
@@ -262,10 +262,7 @@ using var structure = new PaddleOcrTableStructureRecognizer(TableStructureModel.
 // table: a table crop (find the table regions with layout analysis first)
 PaddleOcrTableClassification kind = tableCls.Classify(table, tw, th);          // Wired / Wireless
 PaddleOcrTableStructure s = structure.Recognize(table, tw, th);                // HTML structure tokens + cell boxes
-PaddleOcrTableText[] lines = [.. ocr.Run(table, tw, th).Lines.Select(l => new PaddleOcrTableText(
-    Math.Min(l.Box.X1, l.Box.X4), Math.Min(l.Box.Y1, l.Box.Y2),
-    Math.Max(l.Box.X2, l.Box.X3), Math.Max(l.Box.Y3, l.Box.Y4), l.Text))];
-string html = PaddleOcrTableRecognition.Merge(s, lines, 0, 0, tw, th);         // complete HTML table
+string html = PaddleOcrTableRecognition.Merge(s, ocr.Run(table, tw, th).Lines);    // complete HTML table
 ```
 
 `Merge` follows PaddleX: each OCR line goes to the cell with the highest IoU. SLANet's autoregressive decoder (an ONNX `Loop`) runs natively inside the engine on CPU, Vulkan and Metal.
@@ -290,7 +287,7 @@ using Sdcb.SimdPaddleOCR.Models.SealDetection;
 using PaddleOcrModelSet models = PaddleOcrModelSet.Load(ChineseV6MediumModels.Default);
 using var recognizer = new PaddleOcrRecognizer(models.RecognitionModel, models.DictionaryUtf8.Span);
 using var detector = new PaddleOcrSealDetector(SealDetectionModel.OpenRead());
-var seal = new PaddleOcrSealRecognition(detector, recognizer);       // borrows both, does not dispose them
+var seal = new PaddleOcrSealRecognizer(detector, recognizer);       // borrows both, does not dispose them
 foreach (PaddleOcrSealLine line in seal.Run(bgr, width, height))
     Console.WriteLine($"{line.Text} ({line.Score:F2})");
 ```

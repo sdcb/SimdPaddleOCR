@@ -26,7 +26,7 @@ internal static class Contours
         if (mask.Length < (long)width * height) throw new ArgumentException("Mask is too small.", nameof(mask));
         // findContours pads the image with a 1-pixel zero border (copyMakeBorder) and offsets by -1.
         int w = width + 2, h = height + 2;
-        sbyte[] img = new sbyte[w * h];
+        sbyte[] img = new sbyte[checked(w * h)];
         for (int y = 0; y < height; y++)
         {
             ReadOnlySpan<byte> row = mask.Slice(y * width, width);

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Sdcb.SimdPaddleOCR;
 
 /// <summary>
@@ -34,15 +36,18 @@ internal static class TableStructurePostprocess
         int steps, IReadOnlyList<string> vocabulary, int imageWidth, int imageHeight, int paddedSize = InputSize)
     {
         int v = vocabulary.Count;
-        if (probabilities.Length < steps * v) throw new ArgumentException("Probabilities are smaller than [L, V].", nameof(probabilities));
+        if (probabilities.Length < (long)steps * v) throw new ArgumentException("Probabilities are smaller than [L, V].", nameof(probabilities));
+        if (!locations.IsEmpty && locations.Length < (long)steps * 8) throw new ArgumentException("Locations are smaller than [L, 8].", nameof(locations));
         int beg = 0, end = v - 1;
+        // the image was scaled by `ratio` into the padded square; locations are fractions of that square
         double ratio = Math.Min((double)paddedSize / imageWidth, (double)paddedSize / imageHeight);
-        double scaleX = paddedSize / ratio, scaleY = paddedSize / ratio;
+        double scale = paddedSize / ratio;
 
         List<string> tokens = ["<html>", "<body>", "<table>"];
         List<PaddleOcrTableCell> cells = [];
         double scoreSum = 0;
         int scoreCount = 0;
+        Span<int> pts = stackalloc int[8];
         for (int t = 0; t < steps; t++)
         {
             ReadOnlySpan<float> row = probabilities.Slice(t * v, v);
@@ -55,13 +60,15 @@ internal static class TableStructurePostprocess
             if (text is "<td>" or "<td" or "<td></td>" && !locations.IsEmpty)
             {
                 ReadOnlySpan<float> loc = locations.Slice(t * 8, 8);
-                int[] pts = new int[8];
-                for (int k = 0; k < 8; k++) pts[k] = (int)(loc[k] * (k % 2 == 0 ? scaleX : scaleY));
-                int x1 = Math.Min(Math.Min(pts[0], pts[2]), Math.Min(pts[4], pts[6]));
-                int x2 = Math.Max(Math.Max(pts[0], pts[2]), Math.Max(pts[4], pts[6]));
-                int y1 = Math.Min(Math.Min(pts[1], pts[3]), Math.Min(pts[5], pts[7]));
-                int y2 = Math.Max(Math.Max(pts[1], pts[3]), Math.Max(pts[5], pts[7]));
-                cells.Add(new PaddleOcrTableCell(x1, y1, x2, y2, pts));
+                for (int k = 0; k < 8; k++) pts[k] = (int)(loc[k] * scale);
+                cells.Add(new PaddleOcrTableCell
+                {
+                    X1 = Math.Min(Math.Min(pts[0], pts[2]), Math.Min(pts[4], pts[6])),
+                    Y1 = Math.Min(Math.Min(pts[1], pts[3]), Math.Min(pts[5], pts[7])),
+                    X2 = Math.Max(Math.Max(pts[0], pts[2]), Math.Max(pts[4], pts[6])),
+                    Y2 = Math.Max(Math.Max(pts[1], pts[3]), Math.Max(pts[5], pts[7])),
+                    Corners = [new(pts[0], pts[1]), new(pts[2], pts[3]), new(pts[4], pts[5]), new(pts[6], pts[7])],
+                });
             }
             tokens.Add(text);
             scoreSum += bestP;
@@ -73,6 +80,8 @@ internal static class TableStructurePostprocess
             Tokens = tokens.ToArray(),
             Cells = cells.ToArray(),
             Score = scoreCount == 0 ? 0f : (float)(scoreSum / scoreCount),
+            ImageWidth = imageWidth,
+            ImageHeight = imageHeight,
         };
     }
 }
@@ -80,10 +89,28 @@ internal static class TableStructurePostprocess
 /// <summary>
 /// Table recognition: fills the cells of a <see cref="PaddleOcrTableStructure"/> with OCR text, as the
 /// PaddleX <c>table_recognition</c> pipeline does (each text line goes to the cell with the highest IoU,
-/// then the smallest L1 corner distance; texts of one cell are joined with spaces).
+/// then the smallest L1 corner distance; texts of one cell are joined with spaces):
+/// <code>
+/// PaddleOcrTableStructure s = structure.Recognize(bgr, width, height);
+/// string html = PaddleOcrTableRecognition.Merge(s, ocr.Run(bgr, width, height).Lines);
+/// </code>
 /// </summary>
 public static class PaddleOcrTableRecognition
 {
+    /// <summary>
+    /// Merges OCR lines into the table structure and returns the HTML table. The lines come from
+    /// <see cref="PaddleOcrAll"/>.Run on the source image; when the structure was read from a crop of it
+    /// (e.g. a layout region), <paramref name="tableX"/> / <paramref name="tableY"/> give the crop's
+    /// top-left corner in the source image and cell boxes are clipped to the crop.
+    /// </summary>
+    public static string Merge(PaddleOcrTableStructure structure, IEnumerable<PaddleOcrLine> lines, int tableX = 0, int tableY = 0)
+    {
+        if (structure is null) throw new ArgumentNullException(nameof(structure));
+        if (lines is null) throw new ArgumentNullException(nameof(lines));
+        PaddleOcrTableText[] texts = lines.Select(PaddleOcrTableText.From).ToArray();
+        return Merge(structure, texts, tableX, tableY, tableX + structure.ImageWidth, tableY + structure.ImageHeight);
+    }
+
     /// <summary>
     /// Merges OCR lines into the table structure and returns the HTML table.
     /// </summary>
@@ -91,14 +118,14 @@ public static class PaddleOcrTableRecognition
     /// <param name="lines">Text lines in the same coordinate system as the source image.</param>
     /// <param name="tableX">Left of the table crop in the source image (0 when the structure was predicted on the whole image).</param>
     /// <param name="tableY">Top of the table crop in the source image.</param>
-    /// <param name="imageWidth">Source image width (cell boxes are clipped to it).</param>
-    /// <param name="imageHeight">Source image height.</param>
+    /// <param name="imageWidth">Right edge cell boxes are clipped to, in source-image pixels (the source image width).</param>
+    /// <param name="imageHeight">Bottom edge cell boxes are clipped to.</param>
     public static string Merge(PaddleOcrTableStructure structure, IReadOnlyList<PaddleOcrTableText> lines,
         int tableX, int tableY, int imageWidth, int imageHeight)
     {
         if (structure is null) throw new ArgumentNullException(nameof(structure));
         if (lines is null) throw new ArgumentNullException(nameof(lines));
-        if (structure.Cells.Length == 0 || lines.Count == 0) return string.Join(" ", structure.Tokens);
+        if (structure.Cells.Length == 0 || lines.Count == 0) return structure.Html;
 
         double[][] cells = CellBoxes(structure, tableX, tableY, imageWidth, imageHeight);
         Dictionary<int, List<int>> matched = Match(cells, lines);
@@ -108,7 +135,7 @@ public static class PaddleOcrTableRecognition
     }
 
     /// <summary>Cell boxes in source-image pixels (the cell corners' bounding boxes, offset and clipped).</summary>
-    public static double[][] CellBoxes(PaddleOcrTableStructure structure, int tableX, int tableY, int imageWidth, int imageHeight)
+    internal static double[][] CellBoxes(PaddleOcrTableStructure structure, int tableX, int tableY, int imageWidth, int imageHeight)
     {
         double[][] r = new double[structure.Cells.Length][];
         for (int i = 0; i < r.Length; i++)

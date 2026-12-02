@@ -372,14 +372,20 @@ public sealed class PaddleOcrAll : IDisposable
                 byte[] crops = cropBuffer;
                 int[] offs = cropOffsets, lens = cropBytes, cw = cropWidths, ch = cropHeights;
                 float ratio = _options.SpaceGapRatio;
+                bool rtl = _recognizer.ReordersRightToLeft;
                 void Gap(int i)
                 {
                     PaddleOcrLine line = lines[i];
-                    string text = line.CtcSpans is { } spans
-                        ? PPOCRSpaceGap.Apply(line.Text, spans, line.RecognitionTimeSteps,
+                    string text = line.Text;
+                    if (line.CtcSpans is { } spans)
+                    {
+                        // spans are in visual order: insert the gaps there, then reorder right-to-left text
+                        string visual = rtl ? string.Concat(spans.Select(static s => s.Text)) : line.Text;
+                        string spaced = PPOCRSpaceGap.Apply(visual, spans, line.RecognitionTimeSteps,
                             line.RecognitionContentWidth, line.RecognitionTensorWidth,
-                            crops.AsSpan(offs[i], lens[i]), cw[i], ch[i], ratio)
-                        : line.Text;
+                            crops.AsSpan(offs[i], lens[i]), cw[i], ch[i], ratio);
+                        if (!ReferenceEquals(spaced, visual)) text = rtl ? PaddleOcrBidi.VisualToLogical(spaced) : spaced;
+                    }
                     if (!returnCtcAlignment || !ReferenceEquals(text, line.Text))
                         lines[i] = WithText(line, text, returnCtcAlignment ? line.CtcSpans : null);
                 }

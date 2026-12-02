@@ -25,8 +25,10 @@ internal interface IOcrSession : IDisposable
     ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input);
     /// <summary>Number of graph inputs (PaddleX layout models also take <c>im_shape</c> / <c>scale_factor</c>).</summary>
     int InputCount { get; }
-    /// <summary>The writable window of graph input <paramref name="index"/> for the current input shape
-    /// (0 is <see cref="InputData"/>); write it before <see cref="RunInternal"/>.</summary>
+    /// <summary>The writable window of graph input <paramref name="index"/> for the current input shape;
+    /// write it before <see cref="RunInternal(ReadOnlySpan{float}, int)"/>. On a GPU session this is device
+    /// staging, not <see cref="InputData"/>; passing the window of the run input back as the run input is
+    /// allowed (it is not copied onto itself).</summary>
     Span<float> GetInput(int index);
     /// <summary>Name of graph input <paramref name="index"/>.</summary>
     string GetInputName(int index);

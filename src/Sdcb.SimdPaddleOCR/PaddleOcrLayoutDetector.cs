@@ -12,7 +12,11 @@ namespace Sdcb.SimdPaddleOCR;
 /// using var layout = new PaddleOcrLayoutDetector(DocLayoutV3Model.OpenRead());
 /// PaddleOcrLayoutRegion[] regions = layout.Detect(bgr, width, height);
 /// foreach (PaddleOcrLayoutRegion table in regions.Where(r =&gt; r.Label == "table"))
-///     ...
+/// {
+///     // run the next stage on the region in place (no copy): see PaddleOcrLayoutRegion.SourceOffset
+///     int offset = table.SourceOffset(stride);
+///     PaddleOcrTableStructure s = structure.Recognize(bgr.AsSpan(offset), table.Width, table.Height, stride);
+/// }
 /// </code>
 /// Preprocessing and post-processing follow PaddleX 3.7 (<c>layout_shape_mode="auto"</c>,
 /// <c>filter_overlap_boxes=True</c>). Thread-safe: one shared compiled model, pooled per-call sessions;
@@ -20,19 +24,15 @@ namespace Sdcb.SimdPaddleOCR;
 /// </summary>
 public sealed class PaddleOcrLayoutDetector : IDisposable
 {
-    internal const int Size = PPOCRPreprocessV3.LayoutSize;
+    internal const int Size = PPOCRPreprocessDocument.LayoutSize;
 
-    private readonly CompiledModel _compiled;
-    private readonly OcrSessionPool _pool;
-    private readonly PaddleOcrLayoutDetectorOptions _options;
-    private readonly bool _ownsModel;
-    private readonly int _threads;
+    private readonly ModelHost _host;
+    private readonly float _scoreThreshold;
     private readonly int _imageInput, _shapeInput, _scaleInput;
     private readonly int _boxesOutput, _countOutput, _masksOutput;
     private readonly int _maskSize;
     private readonly IReadOnlyList<string> _labels;
-    private int _imShapeLength;
-    private bool _disposed;
+    private readonly int _imShapeLength;
 
     /// <summary>Uses a loaded PP-DocLayoutV3 model; the caller owns <paramref name="model"/>.</summary>
     public PaddleOcrLayoutDetector(Model model, PaddleOcrLayoutDetectorOptions? options = null)
@@ -51,85 +51,58 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
 
     private PaddleOcrLayoutDetector(Model model, PaddleOcrLayoutDetectorOptions? options, bool ownsModel)
     {
-        if (model is null) throw new ArgumentNullException(nameof(model));
-        _options = options ?? new PaddleOcrLayoutDetectorOptions();
-        _ownsModel = ownsModel;
-        try
+        PaddleOcrLayoutDetectorOptions o = options ?? new PaddleOcrLayoutDetectorOptions();
+        _scoreThreshold = o.ScoreThreshold;
+        IReadOnlyList<string> labels = _labels = o.Labels ?? LayoutPostprocess.DocLayoutV3Labels;
+        int image = 0, shape = 0, scale = 0, imShapeLength = 0, boxes = 0, count = 0, masks = 0, maskSize = 0;
+        _host = new ModelHost(nameof(PaddleOcrLayoutDetector), model, ownsModel, o, threads =>
         {
-            if (_options.IntraOpThreads is < 0 or > 16 || _options.MaxPooledSessions < 0 || _options.MaxImagePixels < 1)
-                throw new ArgumentOutOfRangeException(nameof(options));
-            _threads = _options.IntraOpThreads == 0 ? Math.Min(Environment.ProcessorCount, 4) : _options.IntraOpThreads;
-            _labels = _options.Labels ?? LayoutPostprocess.DocLayoutV3Labels;
+            if (!(o.ScoreThreshold is >= 0 and <= 1))
+                throw new ArgumentOutOfRangeException(nameof(options), "ScoreThreshold must be between 0 and 1.");
+            if (labels.Count == 0 || labels.Any(l => l is null))
+                throw new ArgumentException("Labels must be non-empty and contain no null names.", nameof(options));
 
-            // PaddleX layout graphs take im_shape [1, 2] first and scale_factor [1, 2] beside the image
-            // [1, 3, 800, 800]; the engine takes the im_shape shape per reshape and the rest from the
-            // compile options (their static dims carry a dynamic batch).
-            OnnxValueInfoData[] inputs = InputInfos(model);
-            if (inputs.Length < 2) throw new ArgumentException("Layout needs the im_shape / scale_factor inputs beside the image.", nameof(model));
-            int image = IndexOf(inputs, "image");
-            if (image <= 0) image = 1;
-            int scale = IndexOf(inputs, "scale_factor");
-            if (scale <= 0) scale = image == 1 ? 2 : 1;
-            int shape = 3 - image - scale;
-            if (shape < 0 || shape == image || shape == scale)
-                throw new ArgumentException("Layout needs exactly the im_shape, image and scale_factor inputs.", nameof(model));
-            _imageInput = image;
-            _shapeInput = shape;
-            _scaleInput = scale;
+            // PaddleX layout graphs take im_shape [1, 2], image [1, 3, 800, 800] and scale_factor [1, 2]; the
+            // engine takes the im_shape shape per reshape (so it must be input 0) and the rest from the
+            // compile options (their static dims carry a dynamic batch)
+            List<OnnxValueInfoData> inputs = [];
+            foreach (OnnxValueInfoData input in model.Onnx.Graph.Inputs)
+                if (!model.Onnx.Initializers.ContainsKey(input.Name)) inputs.Add(input);
+            if (inputs.Count != 3)
+                throw new ArgumentException($"Layout needs exactly three graph inputs (im_shape, image, scale_factor), the model has {inputs.Count}.", nameof(model));
+            shape = inputs.FindIndex(i => i.Name == "im_shape");
+            image = inputs.FindIndex(i => i.Name == "image");
+            scale = inputs.FindIndex(i => i.Name == "scale_factor");
+            if (shape < 0 || image < 0 || scale < 0) (shape, image, scale) = (0, 1, 2);   // unnamed: PaddleX order
             if (shape != 0)
                 throw new ArgumentException("The layout model must list im_shape as its first graph input.", nameof(model));
             int[] first = inputs[shape].Shape ?? [1, 2];
-            _imShapeLength = first.Length != 0 ? first[^1] : 2;
-            if (_imShapeLength <= 0) _imShapeLength = 2;
+            imShapeLength = first.Length != 0 && first[^1] > 0 ? first[^1] : 2;
             List<int[]?> extra = [];
-            for (int k = 1; k < inputs.Length; k++)
+            for (int k = 1; k < inputs.Count; k++)
             {
-                if (k == image) extra.Add([1, 3, Size, Size]);
-                else
-                {
-                    int[]? s = inputs[k].Shape;
-                    extra.Add([1, s is { Length: > 0 } ? s[^1] : _imShapeLength]);
-                }
+                int[]? s = inputs[k].Shape;
+                extra.Add(k == image ? [1, 3, Size, Size] : [1, s is { Length: > 0 } && s[^1] > 0 ? s[^1] : imShapeLength]);
             }
-            _compiled = new CompiledModel(model, _threads, releaseInput: true, inputShapes: extra);
-            using (IOcrSession probe = OcrSessionFactory.Create(_compiled, OcrBackend.Cpu))
-            {
-                probe.Reshape([1, _imShapeLength]);
-                if (probe.InputCount != inputs.Length)
-                    throw new ArgumentException($"Layout needs {inputs.Length} graph inputs, the session has {probe.InputCount}.", nameof(model));
-                if (probe.OutputCount != 3)
-                    throw new ArgumentException("Layout needs a model with three outputs (boxes, count, masks).", nameof(model));
-                _boxesOutput = FindOutput(probe, 2, 7);
-                _countOutput = FindSingletonOutput(probe, _boxesOutput);
-                _masksOutput = FindOutput(probe, 3, _boxesOutput);
-                int[] masks = probe.GetOutputShape(_masksOutput).Dimensions;
-                _maskSize = masks[^1];
-                if (_maskSize <= 0 || masks[^2] != _maskSize)
-                    throw new ArgumentException("Layout masks must be [N, S, S].", nameof(model));
-            }
-            _pool = new OcrSessionPool(_compiled, _options.Backend, _options.MaxPooledSessions);
-        }
-        catch
+            return new CompiledModel(model, threads, releaseInput: true, inputShapes: extra);
+        }, compiled =>
         {
-            _compiled?.Dispose();
-            if (ownsModel) model.Dispose();
-            throw;
-        }
-    }
-
-    private static OnnxValueInfoData[] InputInfos(Model model)
-    {
-        List<OnnxValueInfoData> inputs = [];
-        foreach (OnnxValueInfoData input in model.Onnx.Graph.Inputs)
-            if (!model.Onnx.Initializers.ContainsKey(input.Name)) inputs.Add(input);
-        return [.. inputs];
-    }
-
-    private static int IndexOf(OnnxValueInfoData[] inputs, string name)
-    {
-        for (int i = 0; i < inputs.Length; i++)
-            if (string.Equals(inputs[i].Name, name, StringComparison.Ordinal)) return i;
-        return -1;
+            using IOcrSession probe = ModelHost.Probe(compiled);
+            probe.Reshape([1, imShapeLength]);
+            if (probe.InputCount != 3)
+                throw new ArgumentException($"Layout needs 3 graph inputs, the session has {probe.InputCount}.", nameof(model));
+            if (probe.OutputCount != 3)
+                throw new ArgumentException("Layout needs a model with three outputs (boxes, count, masks).", nameof(model));
+            boxes = FindOutput(probe, 2, 7);
+            count = FindSingletonOutput(probe, boxes);
+            masks = FindOutput(probe, 3, boxes);
+            int[] m = probe.GetOutputShape(masks).Dimensions;
+            maskSize = m[^1];
+            if (maskSize <= 0 || m[^2] != maskSize)
+                throw new ArgumentException("Layout masks must be [N, S, S].", nameof(model));
+        });
+        (_imageInput, _shapeInput, _scaleInput, _imShapeLength) = (image, shape, scale, imShapeLength);
+        (_boxesOutput, _countOutput, _masksOutput, _maskSize) = (boxes, count, masks, maskSize);
     }
 
     /// <summary>Output with <paramref name="rank"/> (and, for the boxes, <paramref name="last"/> columns).</summary>
@@ -163,13 +136,8 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
     public PaddleOcrLayoutRegion[] Detect(ReadOnlySpan<byte> source, int width, int height,
         int stride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
     {
-        if (_disposed) throw new ObjectDisposedException(nameof(PaddleOcrLayoutDetector));
-        if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
-        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
-        stride = ImagePixels.ResolveStride(width, stride, format);
-        if ((long)width * height > _options.MaxImagePixels)
-            throw new InvalidOperationException("Source image exceeds MaxImagePixels.");
-        IOcrSession session = _pool.Rent();
+        stride = _host.ValidateSource(source, width, height, stride, format);
+        IOcrSession session = _host.Rent();
         try
         {
             session.Reshape([1, _imShapeLength]);
@@ -179,14 +147,15 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
                 imShape[i] = Size;
                 imShape[i + 1] = Size;
             }
+            (float scaleY, float scaleX) = PPOCRPreprocessDocument.LayoutScale(width, height);
             Span<float> scale = session.GetInput(_scaleInput);
             for (int i = 0; i + 1 < scale.Length; i += 2)
             {
-                scale[i] = (float)((double)Size / height);
-                scale[i + 1] = (float)((double)Size / width);
+                scale[i] = scaleY;
+                scale[i + 1] = scaleX;
             }
             Span<float> image = session.GetInput(_imageInput);
-            PPOCRPreprocessV3.Layout(source, width, height, stride, format, image, session.InputIsNhwc, _threads);
+            PPOCRPreprocessDocument.Layout(source, width, height, stride, format, image, session.InputIsNhwc, _host.Threads);
             session.RunInternal(image, _imageInput);
 
             ReadOnlySpan<float> boxes = session.GetOutput(_boxesOutput);
@@ -196,26 +165,21 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
             if (count.Length > 0 && MathCompat.IsFinite(count[0]) && count[0] >= 0 && count[0] < rows)
                 rows = (int)count[0];
             int maskArea = _maskSize * _maskSize;
-            if (masks.Length < rows * maskArea)
+            if (masks.Length < (long)rows * maskArea)
                 throw new InvalidDataException("Layout masks are smaller than the detections.");
+            float threshold = _scoreThreshold;
             return LayoutPostprocess.Run(boxes, rows, masks, maskArea, _maskSize, _maskSize, width, height,
-                _labels, _ => _options.ScoreThreshold);
+                _labels, _ => threshold);
         }
         finally
         {
-            _pool.Return(session);
+            _host.Pool.Return(session);
         }
     }
 
     /// <summary>Class names in model class-id order (25 for PP-DocLayoutV3).</summary>
     public IReadOnlyList<string> Labels => _labels;
 
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        _pool.Dispose();
-        _compiled.Dispose();
-        if (_ownsModel) _compiled.Model.Dispose();
-    }
+    /// <summary>Releases the compiled model and pooled sessions (and the model when this instance loaded it).</summary>
+    public void Dispose() => _host.Dispose();
 }
