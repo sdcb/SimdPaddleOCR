@@ -193,6 +193,20 @@ jobs:
             }
             Write-Output "metal v3 $name OK: $($mtlRows.Count) results identical to CPU"
           }
+          # PP-DocLayoutV4 (131 MB): the smoke itself checks both pages against PaddleX 3.8
+          & $exe --v3 layout-v4 --engine sharp --out 'osx-arm64-v3-layout-v4.json'
+          if ($LASTEXITCODE -ne 0) { throw "layout-v4 CPU smoke failed: $LASTEXITCODE" }
+          & $exe --v3 layout-v4 --engine metal --out 'osx-arm64-metal-v3-layout-v4.json' 2> 'metal-v3-layout-v4-stderr.txt'
+          $code = $LASTEXITCODE
+          Get-Content 'metal-v3-layout-v4-stderr.txt'
+          if ($code -ne 0) { throw "metal v3 layout-v4 smoke failed: $code" }
+          if (-not (Select-String -Path 'metal-v3-layout-v4-stderr.txt' -Pattern '\[metal\] device:' -Quiet)) {
+            throw 'Metal device never engaged — the v3 layout-v4 smoke silently ran on CPU'
+          }
+          if (Select-String -Path 'metal-v3-layout-v4-stderr.txt' -Pattern 'Metal failed|falling back' -Quiet) {
+            throw 'metal v3 layout-v4 session fell back to CPU'
+          }
+          Write-Output 'metal v3 layout-v4 OK'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -270,6 +284,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "layout smoke failed: $LASTEXITCODE" }
           & $exe --benchmark-v3 layout --engine sharp --count 3 --warmup 1 --out '${{ matrix.name }}-bench-layout.json'
           if ($LASTEXITCODE -ne 0) { throw "layout benchmark failed: $LASTEXITCODE" }
+          & $exe --v3 layout-v4 --engine sharp --out '${{ matrix.name }}-v3-layout-v4.json'
+          if ($LASTEXITCODE -ne 0) { throw "layout-v4 smoke failed: $LASTEXITCODE" }
+          & $exe --benchmark-v3 layout-v4 --engine sharp --count 3 --warmup 1 --out '${{ matrix.name }}-bench-layout-v4.json'
+          if ($LASTEXITCODE -ne 0) { throw "layout-v4 benchmark failed: $LASTEXITCODE" }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -277,6 +295,8 @@ jobs:
           path: |
             ${{ matrix.name }}-v3-layout.json
             ${{ matrix.name }}-bench-layout.json
+            ${{ matrix.name }}-v3-layout-v4.json
+            ${{ matrix.name }}-bench-layout-v4.json
           if-no-files-found: warn
 
   smoke-win-x64-isa:

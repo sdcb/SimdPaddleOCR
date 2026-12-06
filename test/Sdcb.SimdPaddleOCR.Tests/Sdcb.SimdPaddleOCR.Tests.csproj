@@ -27,6 +27,7 @@
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.SealDetection" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentUnwarping" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV3" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV4" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ArabicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.CyrillicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DevanagariV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />

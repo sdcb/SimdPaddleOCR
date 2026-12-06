@@ -4,10 +4,13 @@ using Sdcb.SimdPaddleOCR.OnnxSharp;
 namespace Sdcb.SimdPaddleOCR;
 
 /// <summary>
-/// Layout analysis for PP-DocLayoutV3 (<c>Sdcb.SimdPaddleOCR.Models.DocLayoutV3</c>): splits a page into
-/// text, titles, tables, images, formulas, seals, ... regions with polygonal outlines and the reading
-/// order. It is the front end of table recognition and seal recognition, and a standalone stage, not
-/// part of <see cref="PaddleOcrAll"/>:
+/// Layout analysis for PP-DocLayoutV3 (<c>Sdcb.SimdPaddleOCR.Models.DocLayoutV3</c>) and PP-DocLayoutV4
+/// (<c>Sdcb.SimdPaddleOCR.Models.DocLayoutV4</c>): splits a page into text, titles, tables, images,
+/// formulas, seals, ... regions with outlines and the reading order. The model kind is recognized from
+/// its outputs. V3 outlines come from per-region masks (polygons); V4 predicts one quadrilateral per
+/// region, decodes the reading order from pairwise relations and estimates the page deformation
+/// (<see cref="Analyze"/>). It is the front end of table recognition and seal recognition, and a
+/// standalone stage, not part of <see cref="PaddleOcrAll"/>:
 /// <code>
 /// using var layout = new PaddleOcrLayoutDetector(DocLayoutV3Model.OpenRead());
 /// PaddleOcrLayoutRegion[] regions = layout.Detect(bgr, width, height);
@@ -18,7 +21,7 @@ namespace Sdcb.SimdPaddleOCR;
 ///     PaddleOcrTableStructure s = structure.Recognize(bgr.AsSpan(offset), table.Width, table.Height, stride);
 /// }
 /// </code>
-/// Preprocessing and post-processing follow PaddleX 3.7 (<c>layout_shape_mode="auto"</c>,
+/// Preprocessing and post-processing follow PaddleX (3.7 for V3, 3.8 for V4; <c>layout_shape_mode="auto"</c>,
 /// <c>filter_overlap_boxes=True</c>). Thread-safe: one shared compiled model, pooled per-call sessions;
 /// the network input is always 800 x 800, so each session compiles the graph once.
 /// </summary>
@@ -31,10 +34,13 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
     private readonly int _imageInput, _shapeInput, _scaleInput;
     private readonly int _boxesOutput, _countOutput, _masksOutput;
     private readonly int _maskSize;
+    // PP-DocLayoutV4: query index [1, Q], relation logits [1, Q, Q] x 2, deformation [1, 5]
+    private readonly bool _v4;
+    private readonly int _queryOutput, _relativeOutput, _successorOutput, _deformationOutput, _queries;
     private readonly IReadOnlyList<string> _labels;
     private readonly int _imShapeLength;
 
-    /// <summary>Uses a loaded PP-DocLayoutV3 model; the caller owns <paramref name="model"/>.</summary>
+    /// <summary>Uses a loaded PP-DocLayoutV3 / V4 model; the caller owns <paramref name="model"/>.</summary>
     public PaddleOcrLayoutDetector(Model model, PaddleOcrLayoutDetectorOptions? options = null)
         : this(model, options, ownsModel: false)
     {
@@ -42,7 +48,7 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
 
     /// <summary>
     /// Loads the model from the current position of <paramref name="model"/> (read forward once, e.g.
-    /// <c>DocLayoutV3Model.OpenRead()</c>). The caller still disposes the stream.
+    /// <c>DocLayoutV3Model.OpenRead()</c> or <c>DocLayoutV4Model.OpenRead()</c>). The caller still disposes the stream.
     /// </summary>
     public PaddleOcrLayoutDetector(Stream model, PaddleOcrLayoutDetectorOptions? options = null)
         : this(Model.Load(model ?? throw new ArgumentNullException(nameof(model))), options, ownsModel: true)
@@ -55,6 +61,8 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
         _scoreThreshold = o.ScoreThreshold;
         IReadOnlyList<string> labels = _labels = o.Labels ?? LayoutPostprocess.DocLayoutV3Labels;
         int image = 0, shape = 0, scale = 0, imShapeLength = 0, boxes = 0, count = 0, masks = 0, maskSize = 0;
+        bool v4 = false;
+        int query = 0, relative = 0, successor = 0, deformation = 0, queries = 0;
         _host = new ModelHost(nameof(PaddleOcrLayoutDetector), model, ownsModel, o, threads =>
         {
             if (!(o.ScoreThreshold is >= 0 and <= 1))
@@ -91,8 +99,29 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
             probe.Reshape([1, imShapeLength]);
             if (probe.InputCount != 3)
                 throw new ArgumentException($"Layout needs 3 graph inputs, the session has {probe.InputCount}.", nameof(model));
+            if (probe.OutputCount == 6)
+            {
+                // PP-DocLayoutV4, in PaddleX's order: boxes [N, 10], count, query index [1, Q],
+                // global precedence [1, Q, Q], direct successor [1, Q, Q], deformation [1, 5]
+                v4 = true;
+                (boxes, count, query, relative, successor, deformation) = (0, 1, 2, 3, 4, 5);
+                int[] b = probe.GetOutputShape(boxes).Dimensions, qi = probe.GetOutputShape(query).Dimensions;
+                int[] rel = probe.GetOutputShape(relative).Dimensions, suc = probe.GetOutputShape(successor).Dimensions;
+                queries = qi.Length == 2 ? qi[1] : 0;
+                bool ok = b.Length == 2 && b[1] == LayoutPostprocess.V4RowLength && probe.GetOutputShape(count).ElementCount == 1
+                    && queries > 0 && rel.Length == 3 && rel[1] == queries && rel[2] == queries
+                    && suc.SequenceEqual(rel) && probe.GetOutputShape(deformation).ElementCount == 5;
+                if (!ok)
+                {
+                    List<string> shapes = [];
+                    for (int i = 0; i < probe.OutputCount; i++) shapes.Add(probe.GetOutputShape(i).ToString());
+                    throw new ArgumentException("A six-output layout model must be PP-DocLayoutV4 (boxes [N, 10], count, query index, " +
+                        $"two [1, Q, Q] relation matrices, deformation [1, 5]); outputs: {string.Join(", ", shapes)}.", nameof(model));
+                }
+                return;
+            }
             if (probe.OutputCount != 3)
-                throw new ArgumentException("Layout needs a model with three outputs (boxes, count, masks).", nameof(model));
+                throw new ArgumentException("Layout needs PP-DocLayoutV3 (three outputs: boxes, count, masks) or PP-DocLayoutV4 (six outputs).", nameof(model));
             boxes = FindOutput(probe, 2, 7);
             count = FindSingletonOutput(probe, boxes);
             masks = FindOutput(probe, 3, boxes);
@@ -103,6 +132,8 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
         });
         (_imageInput, _shapeInput, _scaleInput, _imShapeLength) = (image, shape, scale, imShapeLength);
         (_boxesOutput, _countOutput, _masksOutput, _maskSize) = (boxes, count, masks, maskSize);
+        (_v4, _queryOutput, _relativeOutput, _successorOutput, _deformationOutput, _queries) =
+            (v4, query, relative, successor, deformation, queries);
     }
 
     /// <summary>Output with <paramref name="rank"/> (and, for the boxes, <paramref name="last"/> columns).</summary>
@@ -134,6 +165,13 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
     /// is in reading order with 1-based <see cref="PaddleOcrLayoutRegion.Order"/> for body regions.
     /// </summary>
     public PaddleOcrLayoutRegion[] Detect(ReadOnlySpan<byte> source, int width, int height,
+        int stride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24) =>
+        Analyze(source, width, height, stride, format).Regions;
+
+    /// <summary>
+    /// Same as <see cref="Detect"/>, plus the page deformation PP-DocLayoutV4 estimates (null for V3).
+    /// </summary>
+    public PaddleOcrLayoutResult Analyze(ReadOnlySpan<byte> source, int width, int height,
         int stride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
     {
         stride = _host.ValidateSource(source, width, height, stride, format);
@@ -160,16 +198,24 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
 
             ReadOnlySpan<float> boxes = session.GetOutput(_boxesOutput);
             ReadOnlySpan<float> count = session.GetOutput(_countOutput);
-            ReadOnlySpan<float> masks = session.GetOutput(_masksOutput);
-            int rows = boxes.Length / 7;
+            int rows = boxes.Length / (_v4 ? LayoutPostprocess.V4RowLength : 7);
             if (count.Length > 0 && MathCompat.IsFinite(count[0]) && count[0] >= 0 && count[0] < rows)
                 rows = (int)count[0];
+            float threshold = _scoreThreshold;
+            if (_v4)
+            {
+                ReadOnlySpan<float> d = session.GetOutput(_deformationOutput);
+                PaddleOcrLayoutRegion[] regions = LayoutPostprocess.RunV4(boxes, rows, session.GetOutput(_queryOutput),
+                    session.GetOutput(_relativeOutput), session.GetOutput(_successorOutput), _queries,
+                    width, height, _labels, _ => threshold);
+                return new PaddleOcrLayoutResult(regions, new PaddleOcrPageDeformation(d[0], d[1], d[2], d[3], d[4]));
+            }
+            ReadOnlySpan<float> masks = session.GetOutput(_masksOutput);
             int maskArea = _maskSize * _maskSize;
             if (masks.Length < (long)rows * maskArea)
                 throw new InvalidDataException("Layout masks are smaller than the detections.");
-            float threshold = _scoreThreshold;
-            return LayoutPostprocess.Run(boxes, rows, masks, maskArea, _maskSize, _maskSize, width, height,
-                _labels, _ => threshold);
+            return new PaddleOcrLayoutResult(LayoutPostprocess.Run(boxes, rows, masks, maskArea, _maskSize, _maskSize,
+                width, height, _labels, _ => threshold), null);
         }
         finally
         {
@@ -177,8 +223,11 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
         }
     }
 
-    /// <summary>Class names in model class-id order (25 for PP-DocLayoutV3).</summary>
+    /// <summary>Class names in model class-id order (the same 25 for PP-DocLayoutV3 and V4).</summary>
     public IReadOnlyList<string> Labels => _labels;
+
+    /// <summary>True for PP-DocLayoutV4 (quads, decoded reading order, page deformation).</summary>
+    public bool IsDocLayoutV4 => _v4;
 
     /// <summary>Releases the compiled model and pooled sessions (and the model when this instance loaded it).</summary>
     public void Dispose() => _host.Dispose();

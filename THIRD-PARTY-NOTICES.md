@@ -36,7 +36,7 @@ packages built in <https://github.com/sdcb/SimdPaddleOCR.Models>. They embed Pad
 Apache-2.0 upstream (Copyright (c) PaddlePaddle Authors), with their official `inference.yml` and
 dictionaries:
 
-- `PP-DocLayoutV3`, `PP-LCNet_x1_0_table_cls`, `SLANet_plus`, `UVDoc`, and the PP-OCRv5 mobile recognition
+- `PP-DocLayoutV3`, `PP-DocLayoutV4`, `PP-LCNet_x1_0_table_cls`, `SLANet_plus`, `UVDoc`, and the PP-OCRv5 mobile recognition
   models `korean`, `eslav`, `cyrillic`, `arabic`, `th`, `el`, `devanagari`, `ta`, `te`, `latin` and `en`:
   official ONNX exports, byte for byte, from `https://huggingface.co/PaddlePaddle/<model>_onnx`.
 - `PP-OCRv4_mobile_seal_det`: no official ONNX exists; converted with paddle2onnx from
@@ -62,7 +62,7 @@ images (`layout.jpg`, `table_recognition.jpg`, `seal_text_det.png`, `doc_test.jp
 <https://paddle-model-ecology.bj.bcebos.com/paddlex/imgs/demo_image/>, used in the Apache-2.0
 PaddleX / PaddleOCR documentation); `layout.jpg` is re-encoded. `table-wireless.png` and
 `rec/*.png` are rendered by `build/create-v3-test-images.ps1` with stock Windows fonts.
-`test/assets/v3/goldens/` holds outputs of PaddleX 3.7.2 (Apache-2.0) run on the official
+`test/assets/v3/goldens/` holds outputs of PaddleX 3.7.2 (3.8.0 for `layout-v4*`; Apache-2.0) run on the official
 PaddlePaddle ONNX models (`build/create-v3-goldens.py`).
 
 ## Example dependencies

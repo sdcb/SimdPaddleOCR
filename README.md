@@ -109,22 +109,23 @@ finally
 | `Sdcb.SimdPaddleOCR.Models.ChineseV6Medium`     | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium)         | PP-OCRv6 medium；`ChineseV6MediumModels.Default`                               |
 | `Sdcb.SimdPaddleOCR.Models.TextLineOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TextLineOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TextLineOrientation) | PP-LCNet 文本行方向 CLS，被三个中文模型包传递引用                              |
 | `Sdcb.SimdPaddleOCR.Models.DocumentOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocumentOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocumentOrientation) | 整页方向 PP-LCNet_x1_0_doc_ori（[SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)） |
-| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | `1.0.0` | 版面分析 PP-DocLayoutV3 |
-| `Sdcb.SimdPaddleOCR.Models.TableClassification` | `1.0.0` | 表格分类 PP-LCNet_x1_0_table_cls |
-| `Sdcb.SimdPaddleOCR.Models.TableStructure` | `1.0.0` | 表格结构 SLANet_plus |
-| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | `1.0.0` | 文档展平 UVDoc |
-| `Sdcb.SimdPaddleOCR.Models.SealDetection` | `1.0.0` | 印章文字检测 PP-OCRv4_mobile_seal_det |
-| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `1.0.0` | PP-OCRv5 韩文识别 |
-| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `1.0.0` | PP-OCRv5 东斯拉夫语识别 |
-| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `1.0.0` | PP-OCRv5 西里尔文字识别 |
-| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `1.0.0` | PP-OCRv5 阿拉伯文字识别 |
-| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `1.0.0` | PP-OCRv5 泰文识别 |
-| `Sdcb.SimdPaddleOCR.Models.GreekV5` | `1.0.0` | PP-OCRv5 希腊文识别 |
-| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `1.0.0` | PP-OCRv5 天城文识别 |
-| `Sdcb.SimdPaddleOCR.Models.TamilV5` | `1.0.0` | PP-OCRv5 泰米尔文识别 |
-| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `1.0.0` | PP-OCRv5 泰卢固文识别 |
-| `Sdcb.SimdPaddleOCR.Models.LatinV5` | `1.0.0` | PP-OCRv5 拉丁文字识别 |
-| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `1.0.0` | PP-OCRv5 英文识别 |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | `1.0.1` | 版面分析 PP-DocLayoutV3 |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV4` | `1.0.0` | 版面分析 PP-DocLayoutV4（四边形区域、页面形变） |
+| `Sdcb.SimdPaddleOCR.Models.TableClassification` | `1.0.1` | 表格分类 PP-LCNet_x1_0_table_cls |
+| `Sdcb.SimdPaddleOCR.Models.TableStructure` | `1.0.1` | 表格结构 SLANet_plus |
+| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | `1.0.1` | 文档展平 UVDoc |
+| `Sdcb.SimdPaddleOCR.Models.SealDetection` | `1.0.1` | 印章文字检测 PP-OCRv4_mobile_seal_det |
+| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `1.0.1` | PP-OCRv5 韩文识别 |
+| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `1.0.1` | PP-OCRv5 东斯拉夫语识别 |
+| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `1.0.1` | PP-OCRv5 西里尔文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `1.0.1` | PP-OCRv5 阿拉伯文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `1.0.1` | PP-OCRv5 泰文识别 |
+| `Sdcb.SimdPaddleOCR.Models.GreekV5` | `1.0.1` | PP-OCRv5 希腊文识别 |
+| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `1.0.1` | PP-OCRv5 天城文识别 |
+| `Sdcb.SimdPaddleOCR.Models.TamilV5` | `1.0.1` | PP-OCRv5 泰米尔文识别 |
+| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `1.0.1` | PP-OCRv5 泰卢固文识别 |
+| `Sdcb.SimdPaddleOCR.Models.LatinV5` | `1.0.1` | PP-OCRv5 拉丁文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `1.0.1` | PP-OCRv5 英文识别 |
 
 每个 `IPaddleOcrModelProvider` 提供 `Name`、`Kind`、`Format`、语言和版本元数据以及 `OpenRead()` / `OpenReadAsync()`。完整 OCR 组合由 `PaddleOcrModelBundle` 表达（DET、REC、字典和可选 CLS）。当前语言代码为 `zh`。3.0 预览包（版面、表格、展平、印章、PP-OCRv5 语种）不实现 `IPaddleOcrModelProvider`，只暴露 `OpenRead()` 等 `Stream` 入口，用法见 [3.0 文档理解与多语种识别](#30-文档理解与多语种识别预览)。单个模型也可被其他推理实现消费，例如 `ChineseV6TinyModel.Detection.OpenReadAsync()`。`PaddleOcrDetector`、`PaddleOcrClassifier`、`PaddleOcrRecognizer`、`PaddleOcrDocumentOrientationClassifier` 和 `PaddleOcrAll` 均提供 Stream 加载入口；解析完成后不会继续保留完整的 ONNX 原始字节。
 
@@ -228,14 +229,14 @@ PaddleOcrLine[] lines = [.. result.Lines.Select(l => PaddleOcrDocumentRotation.T
 
 | 能力 | 入口 | 模型包 | 上游模型 | Issue |
 |---|---|---|---|---|
-| 版面分析（25 类区域 + 阅读顺序） | `PaddleOcrLayoutDetector` | `Sdcb.SimdPaddleOCR.Models.DocLayoutV3`（124.5 MB） | `PP-DocLayoutV3` | [#43](https://github.com/sdcb/SimdPaddleOCR/issues/43) |
+| 版面分析（25 类区域 + 阅读顺序） | `PaddleOcrLayoutDetector` | `Sdcb.SimdPaddleOCR.Models.DocLayoutV3`（124.5 MB）或 `Sdcb.SimdPaddleOCR.Models.DocLayoutV4`（130.5 MB） | `PP-DocLayoutV3` / `PP-DocLayoutV4` | [#43](https://github.com/sdcb/SimdPaddleOCR/issues/43) |
 | 多语种单行识别 | `PaddleOcrRecognizer` | `Sdcb.SimdPaddleOCR.Models.*V5`（见下表） | `*_PP-OCRv5_mobile_rec` | [#44](https://github.com/sdcb/SimdPaddleOCR/issues/44) |
 | 表格分类（有线 / 无线） | `PaddleOcrTableClassifier` | `Sdcb.SimdPaddleOCR.Models.TableClassification`（6.5 MB） | `PP-LCNet_x1_0_table_cls` | [#45](https://github.com/sdcb/SimdPaddleOCR/issues/45) |
 | 表格结构（HTML + 单元格框） | `PaddleOcrTableStructureRecognizer` + `PaddleOcrTableRecognition.Merge` | `Sdcb.SimdPaddleOCR.Models.TableStructure`（7.4 MB） | `SLANet_plus` | [#46](https://github.com/sdcb/SimdPaddleOCR/issues/46) |
 | 文档展平 | `PaddleOcrDocumentUnwarper` | `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping`（30.2 MB） | `UVDoc` | [#47](https://github.com/sdcb/SimdPaddleOCR/issues/47) |
 | 印章文字检测与识别 | `PaddleOcrSealDetector` + `PaddleOcrSealRecognizer` | `Sdcb.SimdPaddleOCR.Models.SealDetection`（4.5 MB） | `PP-OCRv4_mobile_seal_det`（paddle2onnx 自行导出） | [#48](https://github.com/sdcb/SimdPaddleOCR/issues/48) |
 
-前后处理按 PaddleX 3.7 移植，并用 PaddleX 的输出逐项比对（`test/assets/v3/goldens/`）。
+前后处理按 PaddleX 3.7 移植（PP-DocLayoutV4 按 3.8），并用 PaddleX 的输出逐项比对（`test/assets/v3/goldens/`）。
 
 ### 版面分析
 
@@ -249,6 +250,18 @@ foreach (PaddleOcrLayoutRegion r in layout.Detect(bgr, width, height))
 ```
 
 输入在内部不保持比例缩放到 800×800。`layout` 常驻约 1 GB 内存，5800X CPU 约 600 ms / 页，RTX 3080 Ti Vulkan 约 53 ms。
+
+PP-DocLayoutV4 用同一个入口，类别也是同样的 25 类，模型种类按输出自动识别。它给每个区域直接预测四边形（`r.Polygon` 是 4 个角点，不裁剪到图像内），阅读顺序由成对关系解码；`Analyze` 还返回页面形变估计（旋转、剪切、透视），只报告，不做矫正：
+
+```csharp
+using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
+
+using var layout = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead());
+PaddleOcrLayoutResult page = layout.Analyze(bgr, width, height);
+// page.Regions：与 Detect 相同；page.Deformation：RollDegrees、QuadrantConfidence、ShearDegrees、KeystoneX / KeystoneY
+```
+
+同一台机器上 V4 比 V3 快：5800X CPU 约 540 ms / 页（V3 约 600 ms），RTX 3080 Ti Vulkan 约 42 ms（V3 约 49 ms）。
 
 ### 表格识别（分类 → 结构 → 与 OCR 合并）
 
@@ -422,7 +435,7 @@ x64 发布 Native AOT 时，可执行项目里**必须**设置：
 | 设备       | 默认 CPU；`net10.0` 另有可选 GPU 后端（`OcrBackend`）：Vulkan 直连系统加载器（Windows `vulkan-1.dll`、Linux `libvulkan.so.1`、Android `libvulkan.so`），Metal 走 macOS 系统框架；`netstandard2.0` 只有 CPU |
 | 安卓       | 目前通过开发用宿主 `test/Sdcb.SimdPaddleOCR.AndroidBench`（`net10.0-android`，引用 `net10.0` 库，adb 驱动）在骁龙 8 Gen 3 上跑 CPU 与 Vulkan，见 [`docs/perf/8gen3-adreno750.md`](docs/perf/8gen3-adreno750.md)；桌面的 Vulkan 路由和 shader 没有变 |
 | WebAssembly | 通过开发用宿主 `test/Sdcb.SimdPaddleOCR.WasmBench`（`net10.0` `browser-wasm` 多线程 Web Workers + SharedArrayBuffer）跑 CPU 推理，支持 tiny / small / medium，详见 [`docs/perf/wasm-5800x.md`](docs/perf/wasm-5800x.md) |
-| 原始导出   | 直接加载 paddle2onnx / PaddlePaddle 官方 ONNX 原始导出（[#51](https://github.com/sdcb/SimdPaddleOCR/issues/51)），常量折叠、形状推断和 opset 归一化在引擎加载时完成，不需要 onnxsim、也不固定输入尺寸。已验证：PP-OCRv6 tiny / small / medium 的 det / rec、`PP-LCNet_x0_25_textline_ori`、`PP-LCNet_x1_0_doc_ori`、`PP-LCNet_x1_0_table_cls`、11 个 `*_PP-OCRv5_mobile_rec`、`PP-OCRv4_mobile_seal_det`、`UVDoc`、`SLANet_plus`、`PP-DocLayoutV3` |
+| 原始导出   | 直接加载 paddle2onnx / PaddlePaddle 官方 ONNX 原始导出（[#51](https://github.com/sdcb/SimdPaddleOCR/issues/51)），常量折叠、形状推断和 opset 归一化在引擎加载时完成，不需要 onnxsim、也不固定输入尺寸。已验证：PP-OCRv6 tiny / small / medium 的 det / rec、`PP-LCNet_x0_25_textline_ori`、`PP-LCNet_x1_0_doc_ori`、`PP-LCNet_x1_0_table_cls`、11 个 `*_PP-OCRv5_mobile_rec`、`PP-OCRv4_mobile_seal_det`、`UVDoc`、`SLANet_plus`、`PP-DocLayoutV3`、`PP-DocLayoutV4` |
 | 3.0 模型   | 版面 / 表格 / 展平 / 印章 / 多语种在 CPU（x64、ARM64、WASM）、Vulkan、Metal 上都原生执行，见 [后端支持](#后端支持)；骁龙 8 Gen 3 尽力支持，未实测 |
 | NativeAOT  | 裁剪发布时请保留核心程序集和所用模型程序集                                                                                  |
 
@@ -435,7 +448,7 @@ Apache-2.0 提供明确的专利授权条款，更适合公开发布的库和 Nu
 
 - PP-OCRv6 DET/REC、TextLineOrientation CLS 及字典来自 PaddleOCR 生态，来源资料标记为
   Apache-2.0；发布模型包时请保留来源和许可证说明。
-- 3.0 模型包（PP-DocLayoutV3、PP-LCNet_x1_0_table_cls、SLANet_plus、UVDoc、PP-OCRv4_mobile_seal_det、PP-OCRv5 各语种识别模型及字典）同样来自 PaddlePaddle，标记为 Apache-2.0；前后处理按 PaddleX（Apache-2.0）移植。
+- 3.0 模型包（PP-DocLayoutV3、PP-DocLayoutV4、PP-LCNet_x1_0_table_cls、SLANet_plus、UVDoc、PP-OCRv4_mobile_seal_det、PP-OCRv5 各语种识别模型及字典）同样来自 PaddlePaddle，标记为 Apache-2.0；前后处理按 PaddleX（Apache-2.0）移植。
 - 示例依赖遵循各自上游许可证。
 
 完整的第三方归属和分发说明见

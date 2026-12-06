@@ -37,11 +37,11 @@ internal readonly ref struct LayoutMasks
 }
 
 /// <summary>
-/// PaddleX 3.7 <c>LayoutAnalysisProcess</c> for PP-DocLayoutV3 with the module defaults
+/// PaddleX 3.7 <c>LayoutAnalysisProcess</c> for PP-DocLayoutV3 (V4: LayoutPostprocessV4.cs) with the module defaults
 /// (<c>layout_shape_mode="auto"</c>, <c>filter_overlap_boxes=True</c>, no NMS / unclip / merge).
 /// Input rows are <c>[class, score, x1, y1, x2, y2, order]</c> in source pixels.
 /// </summary>
-internal static class LayoutPostprocess
+internal static partial class LayoutPostprocess
 {
     /// <summary>PP-DocLayoutV3 <c>label_list</c> (inference.yml), in class-id order.</summary>
     internal static readonly string[] DocLayoutV3Labels =
@@ -66,6 +66,9 @@ internal static class LayoutPostprocess
         public double X1, Y1, X2, Y2;
         public double Order;
         public PointD[]? Polygon;
+        /// <summary>PP-DocLayoutV4: the predicted corners and the detection's query index.</summary>
+        public PointD[]? Quad;
+        public int Query;
         public string Label = "";
         public int[] Box = [];
     }
@@ -381,10 +384,12 @@ internal static class LayoutPostprocess
     private const int MinBoxSide = 6;                // filter_boxes drops boxes narrower / lower than this
     private static readonly HashSet<string> VisualLabels = ["image", "table", "seal", "chart"];
 
-    // filter_boxes(boxes, layout_shape_mode="auto")
+    // filter_boxes(boxes, layout_shape_mode="auto"); with quads on every box (PP-DocLayoutV4) the
+    // overlap is the quads' and the larger box is the one with the larger quad
     private static List<Det> FilterBoxes(List<Det> src, bool polygons)
     {
         List<Det> boxes = src.Where(b => b.Label != "reference").ToList();
+        bool quads = boxes.Count > 0 && boxes.All(b => b.Quad is not null);
         HashSet<int> dropped = [];
         for (int i = 0; i < boxes.Count; i++)
         {
@@ -393,7 +398,7 @@ internal static class LayoutPostprocess
             for (int j = i + 1; j < boxes.Count; j++)
             {
                 if (dropped.Contains(i) || dropped.Contains(j)) continue;
-                double overlap = BoxOverlapSmall(bi, boxes[j].Box);
+                double overlap = quads ? QuadOverlapSmall(boxes[i].Quad!, boxes[j].Quad!) : BoxOverlapSmall(bi, boxes[j].Box);
                 string li = boxes[i].Label, lj = boxes[j].Label;
                 if (li == "inline_formula" || lj == "inline_formula")
                 {
@@ -410,7 +415,8 @@ internal static class LayoutPostprocess
                     {
                         if (Polygons.OverlapRatio(pi, pj, OverlapMode.Small) < 0.7) continue;
                     }
-                    double areaI = BoxArea(bi), areaJ = BoxArea(boxes[j].Box);
+                    double areaI = quads ? QuadArea(boxes[i].Quad!) : BoxArea(bi);
+                    double areaJ = quads ? QuadArea(boxes[j].Quad!) : BoxArea(boxes[j].Box);
                     // PaddleX: two different visual classes (image / table / seal / chart) both stay
                     bool visual = VisualLabels.Contains(li) || VisualLabels.Contains(lj);
                     if (visual && li != lj)

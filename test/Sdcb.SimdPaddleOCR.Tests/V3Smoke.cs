@@ -5,6 +5,7 @@ using System.Text.Json;
 using Sdcb.SimdCodecs;
 using Sdcb.SimdCodecs.Abstractions;
 using Sdcb.SimdPaddleOCR.Models.DocLayoutV3;
+using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
 using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
 using Sdcb.SimdPaddleOCR.Models.SealDetection;
 using Sdcb.SimdPaddleOCR.Models.TableClassification;
@@ -17,13 +18,13 @@ namespace Sdcb.SimdPaddleOCR.Tests;
 /// <c>test/assets/v3/goldens</c> (see <c>build/create-v3-goldens.py</c>):
 /// <code>
 /// --v3 tablecls|table|rec-v5|seal|unwarp|layout|all [--engine sharp|cpu|vulkan|metal|auto] [--assets test/assets/v3] [--out json]
-/// --benchmark-v3 tablecls|table|rec-v5|seal|unwarp|layout [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
+/// --benchmark-v3 tablecls|table|rec-v5|seal|unwarp|layout|layout-v4 [--engine ...] [--count 20] [--warmup 1] [--assets ...] [--out json]
 /// </code>
 /// The smoke exits 1 when a semantic result differs from PaddleX (labels, recognized text, seal outlines).
 /// </summary>
 internal static class V3Smoke
 {
-    private static readonly string[] Names = ["tablecls", "table", "rec-v5", "seal", "unwarp", "layout"];
+    private static readonly string[] Names = ["tablecls", "table", "rec-v5", "seal", "unwarp", "layout", "layout-v4"];
 
     private static readonly JsonSerializerOptions JsonOut = new()
     {
@@ -74,8 +75,8 @@ internal static class V3Smoke
             }
         }
         string usage = benchmark
-            ? "usage: --benchmark-v3 tablecls|table|rec-v5|seal|unwarp|layout [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
-            : "usage: --v3 tablecls|table|rec-v5|seal|unwarp|layout|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
+            ? "usage: --benchmark-v3 tablecls|table|rec-v5|seal|unwarp|layout|layout-v4 [--engine sharp|cpu|vulkan|metal|auto] [--count N] [--warmup N] [--assets dir] [--out json]"
+            : "usage: --v3 tablecls|table|rec-v5|seal|unwarp|layout|layout-v4|all [--engine sharp|cpu|vulkan|metal|auto] [--assets dir] [--out json]";
         if (name is null || (benchmark && name.Contains(','))) throw new ArgumentException(usage);
         if (!benchmark)
             foreach (string n in name.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -108,6 +109,7 @@ internal static class V3Smoke
                 "seal" => Seal(o),
                 "unwarp" => Unwarp(o),
                 "layout" => Layout(o),
+                "layout-v4" => LayoutV4(o),
                 _ => throw new InvalidOperationException(),
             };
             failures += failed;
@@ -483,6 +485,60 @@ internal static class V3Smoke
         return (failed, rows);
     }
 
+    // PP-DocLayoutV4 on both golden pages (PaddleX 3.8): classes, boxes and the reading order must agree
+    // exactly, the quads by overlap, the page deformation within a small tolerance
+    private static (int, object) LayoutV4(Options o)
+    {
+        JsonElement g = Golden(o, "layout-v4.json");
+        long t0 = Stopwatch.GetTimestamp();
+        using var detector = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead(),
+            new PaddleOcrLayoutDetectorOptions { Backend = o.Backend });
+        double loadMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        if (!detector.IsDocLayoutV4) throw new InvalidDataException("DocLayoutV4Model was not recognized as PP-DocLayoutV4");
+        double iouFloor = o.Backend == OcrBackend.Cpu ? 0.98 : 0.96;
+        int failed = 0;
+        var pages = new List<object>();
+        foreach (JsonElement page in g.GetProperty("pages").EnumerateArray())
+        {
+            string image = page.GetProperty("image").GetString()!;
+            (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, image));
+            long t1 = Stopwatch.GetTimestamp();
+            PaddleOcrLayoutResult result = detector.Analyze(px, w, h);
+            double ms = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+            PaddleOcrLayoutRegion[] regions = result.Regions;
+            JsonElement[] expected = page.GetProperty("regions").EnumerateArray().ToArray();
+            string? problem = regions.Length == expected.Length ? null : $"{regions.Length} regions, PaddleX {expected.Length}";
+            var rows = new List<object>();
+            for (int i = 0; i < Math.Min(regions.Length, expected.Length); i++)
+            {
+                JsonElement e = expected[i];
+                PaddleOcrLayoutRegion a = regions[i];
+                string label = e.GetProperty("label").GetString()!;
+                int? order = e.GetProperty("order").ValueKind == JsonValueKind.Null ? null : e.GetProperty("order").GetInt32();
+                int[] box = e.GetProperty("box").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+                Vector2[] quad = e.GetProperty("quad").EnumerateArray()
+                    .Select(p => new Vector2(p[0].GetSingle(), p[1].GetSingle())).ToArray();
+                // boxes are rounded to whole pixels: allow one pixel of drift per edge
+                int boxDiff = new[] { a.X1 - box[0], a.Y1 - box[1], a.X2 - box[2], a.Y2 - box[3] }.Max(Math.Abs);
+                double quadIou = MaskIou(quad, a.Polygon, w, h);
+                bool ok = a.Label == label && a.Order == order && boxDiff <= 1 && quadIou >= iouFloor;
+                if (!ok) problem ??= $"region {i}: {a.Label} order {a.Order} (PaddleX {label} order {order}), box off by {boxDiff} px, quad IoU {quadIou:F3}";
+                rows.Add(new { label = a.Label, order = a.Order, score = a.Score, boxDiff, quadIou, ok });
+            }
+            float[] warp = page.GetProperty("resultWarp").EnumerateArray().Select(x => x.GetSingle()).ToArray();
+            PaddleOcrPageDeformation d = result.Deformation ?? throw new InvalidDataException("no deformation from PP-DocLayoutV4");
+            float[] got = [d.RollDegrees, d.QuadrantConfidence, d.ShearDegrees, d.KeystoneX, d.KeystoneY];
+            float[] tolerance = [0.05f, 0.01f, 0.05f, 0.002f, 0.002f];
+            for (int k = 0; k < 5; k++)
+                if (!(Math.Abs(got[k] - warp[k]) <= tolerance[k])) problem ??= $"deformation[{k}] {got[k]} vs PaddleX {warp[k]}";
+            if (problem is not null) failed++;
+            Console.WriteLine($"[v3 {o.Engine}] layout-v4 {image} {w}x{h}: {regions.Length} regions in {ms:F1} ms " +
+                $"(load {loadMs:F0} ms), roll {d.RollDegrees:F2} deg, PaddleX {expected.Length} {(problem is null ? "OK" : $"WRONG: {problem}")}");
+            pages.Add(new { image, ms, deformation = got, regions = rows });
+        }
+        return (failed, pages);
+    }
+
     // ------------------------------------------------------------------ benchmark
     private static int RunBenchmark(string name, Options o)
     {
@@ -547,6 +603,15 @@ internal static class V3Smoke
                 work = () => det.Detect(px, w, h);
                 owned = [det];
                 what = $"layout.jpg {w}x{h} (PP-DocLayoutV3, 800x800)";
+                break;
+            }
+            case "layout-v4":
+            {
+                (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "layout.jpg"));
+                var det = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead(), new PaddleOcrLayoutDetectorOptions { Backend = o.Backend });
+                work = () => det.Detect(px, w, h);
+                owned = [det];
+                what = $"layout.jpg {w}x{h} (PP-DocLayoutV4, 800x800)";
                 break;
             }
             default: throw new ArgumentException(name);

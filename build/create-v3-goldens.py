@@ -173,6 +173,48 @@ def layout(models):
     })
 
 
+def layout_v4(models):
+    """PP-DocLayoutV4 needs PaddleX 3.8 (run `create-v3-goldens.py layout_v4` in a 3.8 environment)."""
+    import paddlex
+    if tuple(int(v) for v in paddlex.__version__.split(".")[:2]) < (3, 8):
+        raise SystemExit(f"layout_v4 needs paddlex>=3.8, this is {paddlex.__version__}")
+    m, cap = model("PP-DocLayoutV4", models / "PP-DocLayoutV4")
+    pages = []
+    for i, img in enumerate(["layout.jpg", "unwarp.jpg"]):
+        cap.calls.clear()
+        r = next(iter(m.predict(str(ASSETS / img))))
+        inputs, outputs = cap.calls[0]
+        im_shape, image, scale_factor = inputs
+        boxes, nums, qi, rel, roor, warp = outputs
+        # rows PaddleX could keep (score > 0.3 covers any threshold the tests use) and the relation
+        # logits between their queries
+        keep = np.where(boxes[:, 1] > 0.3)[0]
+        q = np.unique(qi[0, keep].astype(np.int64))
+        raw = f"layout-v4-raw-{i}.bin.gz"
+        write_bin(raw, [boxes[keep].astype(np.float32), keep.astype(np.float32), qi[0, keep].astype(np.float32),
+                        q.astype(np.float32), rel[0][np.ix_(q, q)].astype(np.float32),
+                        roor[0][np.ix_(q, q)].astype(np.float32)])
+        found = []
+        for b in r["boxes"]:
+            found.append({
+                "label": b["label"], "classId": int(b["cls_id"]), "score": float(b["score"]),
+                "box": [int(v) for v in b["coordinate"]],
+                "order": None if b["order"] is None else int(b["order"]),
+                "quad": np.asarray(b["quad"], dtype=np.float64).round(3).tolist(),
+            })
+        src = cv2.imread(str(ASSETS / img))
+        pages.append({
+            "image": img, "imageSize": [src.shape[1], src.shape[0]],
+            "imShape": tolist(im_shape), "scaleFactor": tolist(scale_factor),
+            "input": summary(image), "rawFile": raw, "boxCount": int(nums[0]),
+            "warp": [float(v) for v in np.asarray(warp).reshape(-1)],
+            "resultWarp": [float(v) for v in r["warp_params"]],
+            "regions": found,
+        })
+        print(img, len(found), "regions, warp", pages[-1]["warp"])
+    dump("layout-v4.json", {"model": "PP-DocLayoutV4", "paddlex": paddlex.__version__, "pages": pages})
+
+
 def ocr_models():
     det = snapshot_download("PaddlePaddle/PP-OCRv5_mobile_det_onnx")
     rec = snapshot_download("PaddlePaddle/PP-OCRv5_mobile_rec_onnx")
@@ -299,6 +341,7 @@ def main():
     ocr = ocr_models() if todo & {"table", "seal"} else None
     if "table_cls" in todo: table_cls(models)
     if "layout" in todo: layout(models)
+    if "layout_v4" in todo: layout_v4(models)
     if "table" in todo: table_structure(models, ocr)
     if "unwarp" in todo: unwarp(models)
     if "seal" in todo: seal(models, ocr)

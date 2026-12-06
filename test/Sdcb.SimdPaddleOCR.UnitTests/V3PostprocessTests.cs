@@ -180,6 +180,76 @@ public class V3PostprocessTests(ITestOutputHelper output)
         }
     }
 
+    // ------------------------------------------------------------------ layout, PP-DocLayoutV4 (PaddleX 3.8)
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void LayoutV4_PreprocessMatchesPaddleX(int page)
+    {
+        JsonElement g = Json("layout-v4.json").GetProperty("pages")[page];
+        (byte[] px, int w, int h) = LoadBgr(g.GetProperty("image").GetString()!);
+        float[] input = new float[3 * 800 * 800];
+        PPOCRPreprocessDocument.Layout(px, w, h, w * 3, ImagePixelFormat.Bgr24, input, nhwc: false, threads: 4);
+        (float sy, float sx) = PPOCRPreprocessDocument.LayoutScale(w, h);
+        (double max, double mean) = CompareSamples(g.GetProperty("input"), input);
+        output.WriteLine($"{g.GetProperty("image")} input: max {max:g4}, mean {mean:g4}");
+        Assert.True(max < 0.06 && mean < 0.006, $"max {max}, mean {mean}");
+        Assert.Equal(g.GetProperty("scaleFactor")[0][0].GetSingle(), sy, 6);
+        Assert.Equal(g.GetProperty("scaleFactor")[0][1].GetSingle(), sx, 6);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void LayoutV4_PostprocessMatchesPaddleX(int page)
+    {
+        JsonElement g = Json("layout-v4.json").GetProperty("pages")[page];
+        // rows scoring > 0.3, their query indices, and the relation logits between those queries
+        Blob[] raw = ReadBin(g.GetProperty("rawFile").GetString()!);
+        float[] boxes = raw[0].Floats!;
+        int[] queries = raw[3].Floats!.Select(x => (int)x).ToArray();
+        float[] local = raw[2].Floats!.Select(q => (float)Array.IndexOf(queries, (int)q)).ToArray();
+        int iw = g.GetProperty("imageSize")[0].GetInt32(), ih = g.GetProperty("imageSize")[1].GetInt32();
+
+        PaddleOcrLayoutRegion[] regions = LayoutPostprocess.RunV4(boxes, raw[0].Shape[0], local,
+            raw[4].Floats!, raw[5].Floats!, queries.Length, iw, ih, LayoutPostprocess.DocLayoutV3Labels, _ => 0.5f);
+
+        JsonElement[] expected = g.GetProperty("regions").EnumerateArray().ToArray();
+        output.WriteLine(string.Join("; ", regions.Select(r => $"{r.Label} {r.Order}")));
+        Assert.Equal(expected.Length, regions.Length);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            JsonElement e = expected[i];
+            PaddleOcrLayoutRegion a = regions[i];
+            Assert.Equal(e.GetProperty("label").GetString(), a.Label);
+            Assert.Equal(e.GetProperty("classId").GetInt32(), a.ClassId);
+            Assert.Equal(e.GetProperty("score").GetSingle(), a.Score, 5);
+            int[] box = e.GetProperty("box").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            Assert.Equal(box, new[] { a.X1, a.Y1, a.X2, a.Y2 });
+            int? order = e.GetProperty("order").ValueKind == JsonValueKind.Null ? null : e.GetProperty("order").GetInt32();
+            Assert.Equal(order, a.Order);
+            Vector2[] quad = e.GetProperty("quad").EnumerateArray().Select(p => new Vector2(p[0].GetSingle(), p[1].GetSingle())).ToArray();
+            Assert.Equal(4, a.Polygon.Length);
+            for (int k = 0; k < 4; k++) Assert.True(Vector2.Distance(quad[k], a.Polygon[k]) < 0.01f, $"region {i} corner {k}: {quad[k]} vs {a.Polygon[k]}");
+        }
+    }
+
+    [Fact]
+    public void LayoutV4_ReadingOrder_BreaksCyclesAndOrdersComponents()
+    {
+        // 4 queries: successor edges 0->1 (2.0), 1->2 (1.0), 2->0 (0.5, the weakest: dropped), 3 alone;
+        // query 3 gets the most precedence votes against it, so its component comes last
+        const int n = 4;
+        float[] roor = new float[n * n], rel = new float[n * n];
+        Array.Fill(roor, -5f);
+        roor[0 * n + 1] = 2f; roor[1 * n + 2] = 1f; roor[2 * n + 0] = 0.5f;
+        Array.Fill(rel, -3f);
+        for (int i = 0; i < 3; i++) rel[i * n + 3] = 3f;
+        int[] order = ReadingOrder.Decode([2, 0, 3, 1, 0], rel, roor, n);
+        Assert.Equal([2, 0, 3, 1, 0], order);
+        Assert.Equal(new int[1], ReadingOrder.Decode([3], rel, roor, n));
+    }
+
     // ------------------------------------------------------------------ table structure
     [Theory]
     [InlineData(0)]
