@@ -12,6 +12,9 @@ on:
       - external/**
       - examples/SimdCodecs.AspNetCore/**
       - examples/sample.jpg
+      - test/assets/v3/*.jpg
+      - test/assets/v3/*.png
+      - test/assets/v3/rec/korean.png
       - Directory.Build.props
       - Directory.Build.targets
       - nuget.config
@@ -26,7 +29,7 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,6 +61,38 @@ jobs:
           echo "tags_msbuild=${joined}" >> "${GITHUB_OUTPUT}"
           echo "tags_display=${display}" >> "${GITHUB_OUTPUT}"
           echo "Publishing sdcb/simdpaddleocr with tags: ${display}"
+
+      - name: Smoke test the HTTP API
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish examples/SimdCodecs.AspNetCore/SimdCodecs.AspNetCore.csproj -c Release -o "${RUNNER_TEMP}/ocr-app"
+          ASPNETCORE_URLS=http://127.0.0.1:8080 OCR__Backend=Cpu \
+            dotnet "${RUNNER_TEMP}/ocr-app/SimdCodecs.AspNetCore.dll" > "${RUNNER_TEMP}/ocr.log" 2>&1 &
+          trap 'kill %1 || true; echo "--- server log"; tail -n 50 "${RUNNER_TEMP}/ocr.log"' EXIT
+          url=http://127.0.0.1:8080
+          for i in $(seq 1 60); do curl -sf "$url/health" > /dev/null && break; sleep 1; done
+          curl -sf "$url/health"; echo
+          curl -sf "$url/samples/layout.jpg" -o /dev/null
+
+          check() { # name, jq assertion, curl args...
+            local name=$1 assertion=$2 response="${RUNNER_TEMP}/response.json" code; shift 2
+            code=$(curl -s -o "$response" -w '%{http_code}' "$@")
+            if [[ "$code" == 200 ]] && jq -e "$assertion" "$response" > /dev/null; then
+              echo "ok   $name"
+            else
+              echo "FAIL $name (HTTP $code): $(head -c 500 "$response")"
+              exit 1
+            fi
+          }
+          check "ocr digits" '(.lines | length) > 0 and all(.lines[].text; test("^[0-9]*$"))' \
+            -F file=@examples/sample.jpg -F characterPreset=digits "$url/api/ocr"
+          check "ocr korean" '.language == "korean"' \
+            -F file=@test/assets/v3/rec/korean.png -F language=korean "$url/api/ocr"
+          check "document" '(.regions | length) > 0 and any(.regions[]; .kind == "table" and (.table.html | length) > 0)' \
+            -F file=@test/assets/v3/layout.jpg -F documentOrientation=true "$url/api/document"
+          check "unwarp json" '.image.contentType == "image/jpeg" and (.image.base64 | length) > 0' \
+            -F file=@test/assets/v3/unwarp.jpg -F format=json "$url/api/ocr/unwarp"
 
       - name: Build and push multi-arch container image
         env:
