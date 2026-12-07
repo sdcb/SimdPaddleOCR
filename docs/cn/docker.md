@@ -1,11 +1,13 @@
 # Docker 部署与 HTTP API 文档
 
+**中文** | [English](../en/docker.md)
+
 `sdcb/simdpaddleocr` 是基于 `examples/SimdCodecs.AspNetCore` 构建的官方容器镜像：
 
 - 纯 C# 零原生依赖（`Sdcb.SimdPaddleOCR` + `Sdcb.SimdCodecs`），基础镜像为 `noble-chiseled`
 - 内置 PP-OCRv6 中文 `tiny` / `small` / `medium` 三个模型（含文本行方向分类 CLS）与整页四向文档方向分类模型（`PP-LCNet_x1_0_doc_ori`），开箱即用
 - 提供完整 OCR 流水线、整页 0°/90°/180°/270° 文档方向校正，以及共享已加载模型权重的独立检测 / 文本行分类 / 单行识别接口
-- 3.0 扩展模型（首次调用时加载，也可用 `OCR__PreloadExtensions` 预加载）：版面分析（`PP-DocLayoutV4`）、表格识别（`PP-LCNet_x1_0_table_cls` + `SLANet_plus` + OCR 合并成 HTML）、文档展平（`UVDoc`）、印章文字识别（`PP-OCRv4_mobile_seal_det`），以及韩文、西里尔、阿拉伯、泰文等 11 个 PP-OCRv5 语种的单行识别。
+- 扩展模型（首次调用时加载，也可用 `OCR__PreloadExtensions` 预加载）：版面分析（`PP-DocLayoutV4`）、表格识别（`PP-LCNet_x1_0_table_cls` + `SLANet_plus` + OCR 合并成 HTML）、文档展平（`UVDoc`）、印章文字识别（`PP-OCRv4_mobile_seal_det`），以及韩文、西里尔、阿拉伯、泰文等 11 个 PP-OCRv5 语种的单行识别。
 - 同时提供 `linux/amd64` 与 `linux/arm64` 多架构镜像
 - 自带 Web 体验界面（支持一键旋转 90° 测试与自动扶正预览）、REST API 与 Scalar 交互式 OpenAPI 文档
 
@@ -64,7 +66,7 @@ services:
 | `OCR__UseDirectionClassification` | `true` | 是否启用 180° 文本行方向分类 |
 | `OCR__DefaultDocumentOrientation` | `false` | `POST /api/ocr` 未传 `documentOrientation` 时是否默认执行整页方向检测与旋转校正 |
 | `OCR__PreloadDocumentOrientation` | `false` | 启动时是否预加载整页方向分类模型（`PP-LCNet_x1_0_doc_ori`） |
-| `OCR__PreloadExtensions` | 空（按需懒加载） | 启动时预加载的 3.0 扩展模型，逗号分隔：`layout`、`table`、`unwarp`、`seal`、语种代码（如 `korean`），或 `all`。`layout` 常驻约 1 GB 内存 |
+| `OCR__PreloadExtensions` | 空（按需懒加载） | 启动时预加载的 扩展模型，逗号分隔：`layout`、`table`、`unwarp`、`seal`、语种代码（如 `korean`），或 `all`。`layout` 常驻约 1 GB 内存 |
 | `OCR__DefaultLanguage` | 空（中文模型） | `POST /api/ocr/recognize` 未传 `language` 时使用的 PP-OCRv5 语种（`korean` / `eslav` / `cyrillic` / `arabic` / `th` / `el` / `devanagari` / `ta` / `te` / `latin` / `en`） |
 
 ## HTTP API 参考
@@ -84,7 +86,7 @@ services:
 }
 ```
 
-`loadedExtensions` 列出已加载的 3.0 扩展模型（`layout` / `table` / `unwarp` / `seal` / 语种代码）。
+`loadedExtensions` 列出已加载的 扩展模型（`layout` / `table` / `unwarp` / `seal` / 语种代码）。
 
 ### `GET /api/ocr/models`
 
