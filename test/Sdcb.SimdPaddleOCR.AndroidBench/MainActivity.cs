@@ -27,7 +27,7 @@ public class MainActivity : Activity
         string outDir = Path.Combine(root, "out");
         // app-created, so the app can read what adb pushes into them later
         // (directories made by the shell user are not readable by the app)
-        foreach (string d in new[] { outDir, Path.Combine(root, "models"), Path.Combine(root, "dataset") })
+        foreach (string d in new[] { outDir, Path.Combine(root, "models"), Path.Combine(root, "dataset"), Path.Combine(root, "assets") })
             Directory.CreateDirectory(d);
         File.Delete(Path.Combine(outDir, run + ".done"));
 

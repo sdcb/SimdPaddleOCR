@@ -4,6 +4,7 @@
 #
 #   .\run.ps1 -Build -Install -Push -Bench "--e2e --model tiny --backend cpu"
 #   .\run.ps1 -Bench "--e2e --model tiny --backend vulkan --out e2e-tiny-vk.json" -Env "SIMD_OCR_GPU_TIME=1"
+#   .\run.ps1 -Build -Install -PushAssets -Bench "--v3 all --engine vulkan --assets assets --out out/v3-vk.json"
 param(
     [string]$Bench = "--e2e",
     [string]$Env = "",
@@ -11,6 +12,7 @@ param(
     [switch]$Build,
     [switch]$Install,
     [switch]$Push,
+    [switch]$PushAssets,
     [int]$TimeoutSec = 3600,
     [string]$Adb = $(if ($env:ADB) { $env:ADB } else { "D:\_\3rd\android-sdk\platform-tools\adb.exe" }),
     [string]$AndroidSdk = $(if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "D:\_\3rd\android-sdk" }),
@@ -57,6 +59,13 @@ if ($Push) {
     for ($i = 0; $i -lt 30 -and -not ((& $Adb shell "cat $remote/out/init.done 2>/dev/null") -join ""); $i++) { Start-Sleep 1 }
     & $Adb push "$root\bench-out\models\." "$remote/models/" | Out-Host
     & $Adb push "$root\dataset\." "$remote/dataset/" | Out-Host
+}
+if ($PushAssets) {
+    # 3.0 model test images + PaddleX goldens for --v3 / --benchmark-v3 (models are embedded in the APK)
+    & $Adb shell "rm -rf $remote/assets"
+    Start-Bench "init" "--init" ""
+    for ($i = 0; $i -lt 30 -and -not ((& $Adb shell "cat $remote/out/init.done 2>/dev/null") -join ""); $i++) { Start-Sleep 1 }
+    & $Adb push "$root\test\assets\v3\." "$remote/assets/" | Out-Host
 }
 
 & $Adb logcat -c

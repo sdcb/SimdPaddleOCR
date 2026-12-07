@@ -33,8 +33,31 @@
     <ProjectReference Include="..\..\src\Sdcb.SimdPaddleOCR\Sdcb.SimdPaddleOCR.csproj" />
     <PackageReference Include="Sdcb.SimdCodecs" Version="2.1.0" />
   </ItemGroup>
+  <!-- 3.0 models for the v3 smoke / benchmark modes (V3Smoke.cs, shared with the desktop Tests host) -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\models\Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny\Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny.csproj" />
+    <ProjectReference Include="..\..\src\models\Sdcb.SimdPaddleOCR.Models.ChineseV6Medium\Sdcb.SimdPaddleOCR.Models.ChineseV6Medium.csproj" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableClassification" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableStructure" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.SealDetection" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentUnwarping" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV3" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV4" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ArabicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.CyrillicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DevanagariV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EastSlavicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EnglishV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.GreekV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.KoreanV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.LatinV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TamilV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TeluguV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ThaiV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Sdcb.SimdPaddleOCR.Tests\BenchSummary.cs" Link="BenchSummary.cs" />
+    <Compile Include="..\Sdcb.SimdPaddleOCR.Tests\V3Smoke.cs" Link="V3Smoke.cs" />
     <EmbeddedResource Include="Shaders\peak.spv" LogicalName="peak.spv" />
     <EmbeddedResource Include="Shaders\peak16.spv" LogicalName="peak16.spv" />
   </ItemGroup>

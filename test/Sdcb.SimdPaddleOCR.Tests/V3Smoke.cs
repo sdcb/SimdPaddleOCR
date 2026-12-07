@@ -633,10 +633,15 @@ internal static class V3Smoke
             double[] ms = new double[o.Count];
             for (int i = 0; i < o.Count; i++)
             {
+                if (Sdcb.SimdOnnx.Engine.EngineProfile.Enabled) Sdcb.SimdOnnx.Engine.EngineProfile.Reset();
                 long t = Stopwatch.GetTimestamp();
                 work();
                 ms[i] = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
                 wsPeak = Math.Max(wsPeak, WorkingSetMb());
+                // SIMDONNX_PROF=1: per-run CPU operator times, to compare runs of one process
+                if (Sdcb.SimdOnnx.Engine.EngineProfile.Enabled)
+                    Console.WriteLine($"  run {i} {ms[i],8:F1} ms: " + string.Join(", ", Sdcb.SimdOnnx.Engine.EngineProfile.Operators()
+                        .OrderByDescending(kv => kv.Value.Ms).Take(8).Select(kv => $"{kv.Key} {kv.Value.Ms:F0}")));
             }
             double[] sorted = ms.OrderBy(x => x).ToArray();
             double median = sorted.Length % 2 == 1 ? sorted[sorted.Length / 2] : (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2;

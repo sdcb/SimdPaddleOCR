@@ -83,7 +83,15 @@ internal static class V3Bench
                 work = () => l.Detect(px, w, h); owned = l; input = $"layout.jpg {w}x{h}";
                 break;
             }
-            default: throw new ArgumentException($"Unsupported v3 model '{name}'. Supported: tablecls, table, rec-v5, seal, unwarp, layout");
+            case "layout-v4":
+            {
+                var (px, w, h) = await Image("layout.jpg");
+                var l = new PaddleOcrLayoutDetector(await Get("/v3model/PP-DocLayoutV4/inference.onnx"),
+                    new PaddleOcrLayoutDetectorOptions { Backend = OcrBackend.Cpu });
+                work = () => l.Detect(px, w, h); owned = l; input = $"layout.jpg {w}x{h} (PP-DocLayoutV4)";
+                break;
+            }
+            default: throw new ArgumentException($"Unsupported v3 model '{name}'. Supported: tablecls, table, rec-v5, seal, unwarp, layout, layout-v4");
         }
         double loadMs = load.Elapsed.TotalMilliseconds;
         using (owned)
