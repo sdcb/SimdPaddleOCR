@@ -44,7 +44,7 @@ internal static class SystemEndpoints
                 return Results.NotFound();
             string? path = new[]
             {
-                Path.Combine(env.WebRootPath, "samples", name),
+                Path.Combine(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), "samples", name),
                 Path.GetFullPath(Path.Combine(env.ContentRootPath, "..", "..", "test", "assets", "v3", name)),
             }.FirstOrDefault(File.Exists);
             return path is null ? Results.NotFound() : Results.File(path, name.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : "image/jpeg");
@@ -58,7 +58,7 @@ internal static class SystemEndpoints
     {
         string[] candidates =
         [
-            Path.Combine(env.WebRootPath, "sample.jpg"),
+            Path.Combine(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), "sample.jpg"),
             Path.GetFullPath(Path.Combine(env.ContentRootPath, "..", "sample.jpg"))
         ];
         return candidates.FirstOrDefault(File.Exists);

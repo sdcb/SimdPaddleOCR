@@ -68,7 +68,7 @@ jobs:
           set -euo pipefail
           dotnet publish examples/SimdCodecs.AspNetCore/SimdCodecs.AspNetCore.csproj -c Release -o "${RUNNER_TEMP}/ocr-app"
           ASPNETCORE_URLS=http://127.0.0.1:8080 OCR__Backend=Cpu \
-            dotnet "${RUNNER_TEMP}/ocr-app/SimdCodecs.AspNetCore.dll" > "${RUNNER_TEMP}/ocr.log" 2>&1 &
+            dotnet "${RUNNER_TEMP}/ocr-app/SimdCodecs.AspNetCore.dll" --contentRoot "${RUNNER_TEMP}/ocr-app" > "${RUNNER_TEMP}/ocr.log" 2>&1 &
           trap 'kill %1 || true; echo "--- server log"; tail -n 50 "${RUNNER_TEMP}/ocr.log"' EXIT
           url=http://127.0.0.1:8080
           for i in $(seq 1 60); do curl -sf "$url/health" > /dev/null && break; sleep 1; done
