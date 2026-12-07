@@ -58,6 +58,7 @@
   <ItemGroup>
     <Compile Include="..\Sdcb.SimdPaddleOCR.Tests\BenchSummary.cs" Link="BenchSummary.cs" />
     <Compile Include="..\Sdcb.SimdPaddleOCR.Tests\V3Smoke.cs" Link="V3Smoke.cs" />
+    <Compile Include="..\Sdcb.SimdPaddleOCR.Tests\VkProf.cs" Link="VkProf.cs" />
     <EmbeddedResource Include="Shaders\peak.spv" LogicalName="peak.spv" />
     <EmbeddedResource Include="Shaders\peak16.spv" LogicalName="peak16.spv" />
   </ItemGroup>

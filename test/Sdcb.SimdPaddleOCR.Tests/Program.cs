@@ -18,6 +18,7 @@ if (args.Length == 0 || args[0] is "-h" or "--help")
     Console.WriteLine("       --doc-ori <upright page image> [--engine sharp|metal|vulkan|auto] [--out <json>]");
     Console.WriteLine("       --v3 tablecls|table|rec-v5|seal|unwarp|layout|all [--engine sharp|vulkan|metal|auto] [--assets test/assets/v3] [--out <json>]");
     Console.WriteLine("       --benchmark-v3 tablecls|table|rec-v5|seal|unwarp|layout [--engine ...] [--count N] [--warmup N] [--out <json>]");
+    Console.WriteLine("       --vkprof layout|layout-v4|tablecls [--count N] [--f32]   |   --vkdiff tablecls|layout|layout-v4 [--generic]");
     return args.Length == 0 ? 2 : 0;
 }
 
@@ -35,6 +36,9 @@ if (args[0] == "--filter-eval")
 
 if (args[0] == "--benchmark-v3")
     return V3Smoke.Benchmark(args.Skip(1).ToArray());
+
+if (args[0] is "--vkprof" or "--vkdiff")
+    return VkProf.Run(args.Skip(1).ToArray(), diff: args[0] == "--vkdiff");
 
 int workers = 4;
 string modelType = "tiny";

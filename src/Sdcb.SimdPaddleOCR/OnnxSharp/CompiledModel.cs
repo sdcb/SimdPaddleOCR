@@ -56,8 +56,8 @@ internal sealed class CompiledModel : IDisposable
     }
 
     /// <summary>Compiles <paramref name="inputShape"/> up front (sessions start bound to it).</summary>
-    internal CompiledModel(Model model, ReadOnlySpan<int> inputShape, int intraOpThreads)
-        : this(model, intraOpThreads)
+    internal CompiledModel(Model model, ReadOnlySpan<int> inputShape, int intraOpThreads, bool exactStorage = false)
+        : this(model, intraOpThreads, exactStorage: exactStorage)
     {
         DefaultInputShape = inputShape.ToArray();
         ResolveHead(inputShape);

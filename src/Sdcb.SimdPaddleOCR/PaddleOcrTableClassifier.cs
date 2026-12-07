@@ -37,7 +37,10 @@ public sealed class PaddleOcrTableClassifier : IDisposable
     private PaddleOcrTableClassifier(Model model, PaddleOcrTableClassifierOptions? options, bool ownsModel)
     {
         _host = new ModelHost(nameof(PaddleOcrTableClassifier), model, ownsModel, options ?? new PaddleOcrTableClassifierOptions(),
-            threads => new CompiledModel(model, [1, 3, Size, Size], threads),
+            // fp32 GPU activations: this PP-LCNet amplifies fp16 storage rounding ~1.4x per layer (1e-3 after the
+            // stem, ~40% at the head on Adreno 750 and RTX 3080 Ti alike), which moves the score by up to 0.04;
+            // fp32 storage is exact and costs ~0.2-0.4 ms per image
+            threads => new CompiledModel(model, [1, 3, Size, Size], threads, exactStorage: true),
             compiled =>
             {
                 using IOcrSession probe = ModelHost.Probe(compiled);
