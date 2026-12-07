@@ -11,6 +11,30 @@ namespace SimdCodecs.AspNetCore;
 
 internal static class Api
 {
+    /// <summary>Form <c>language</c>, else <c>OCR:DefaultLanguage</c>; null means the Chinese PP-OCRv6 model.</summary>
+    public static bool TryResolveLanguage(string? requested, OcrServerOptions options, out string? language, out IResult? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(requested))
+        {
+            language = options.GetNormalizedDefaultLanguage();
+            return true;
+        }
+        if (requested.Trim().Equals("zh", StringComparison.OrdinalIgnoreCase) || requested.Trim().Equals("ch", StringComparison.OrdinalIgnoreCase))
+        {
+            language = null;
+            return true;
+        }
+        if (ExtensionModels.TryNormalizeLanguage(requested, out string name))
+        {
+            language = name;
+            return true;
+        }
+        language = null;
+        error = Results.BadRequest(new OcrError($"language 必须是 zh、{string.Join("、", ExtensionModels.Languages)} 之一。"));
+        return false;
+    }
+
     public static StageElapsedMs Elapsed(double decodeMs, double inferenceMs, Stopwatch total) => new(
         Math.Round(decodeMs, 1),
         Math.Round(inferenceMs, 1),

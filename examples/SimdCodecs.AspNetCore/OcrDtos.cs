@@ -11,6 +11,10 @@ public sealed record OcrElapsedMs(
     [Description("整页方向分类与旋转耗时（毫秒）；仅当启用 documentOrientation=true 时返回。")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? Orientation { get; init; }
+
+    [Description("文档展平耗时（毫秒）；仅当启用 unwarp=true 时返回。")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Unwarp { get; init; }
 }
 
 public sealed record StageElapsedMs(
@@ -52,6 +56,13 @@ public sealed record OcrResponse(
     [Description("整页方向分类结果；仅当启用 documentOrientation=true 时返回。")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public OcrDocumentOrientationDto? DocumentOrientation { get; init; }
+
+    [Description("识别用的 PP-OCRv5 语种代码；null 表示中文 PP-OCRv6 识别模型。")]
+    public string? Language { get; init; }
+
+    [Description("展平后实际参与识别的图片（JPEG）；仅当 unwarp=true 时返回，此时 lines 的坐标相对这张图。")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessedImageDto? ProcessedImage { get; init; }
 }
 
 public sealed record DocumentOrientationResponse(
@@ -106,8 +117,11 @@ public sealed record OcrModelList(
     [property: Description("支持的模型列表。")] string[] Models,
     [property: Description("未指定 model 时的默认模型。")] string Default)
 {
-    [Description("/api/ocr/recognize 可用的 PP-OCRv5 语种（字段 language）。")]
+    [Description("/api/ocr、/api/ocr/recognize、/api/document 可用的 PP-OCRv5 语种（字段 language）。")]
     public string[] Languages { get; init; } = [];
+
+    [Description("字段 characterPreset 可用的白名单预设。")]
+    public string[] CharacterPresets { get; init; } = [];
 }
 
 public sealed record HealthResponse(
@@ -119,6 +133,12 @@ public sealed record HealthResponse(
 {
     [Description("已加载的 3.0 扩展模型（layout / table / unwarp / seal / 语种代码）。")]
     public string[] LoadedExtensions { get; init; } = [];
+
+    [Description("已加载的整页多语种流水线（v6 检测 + PP-OCRv5 识别），格式为 model:language。")]
+    public string[] LoadedLanguagePipelines { get; init; } = [];
+
+    [Description("配置的推理后端（OCR__Backend：Auto / Cpu / Vulkan / Metal）。Auto 时没有可用 GPU 会留在 CPU。")]
+    public string Backend { get; init; } = "";
 }
 
 public sealed record LayoutRegionDto(
@@ -174,5 +194,10 @@ public sealed record SealLineDto(
 public sealed record SealResponse(
     [property: Description("检测到的印章文字区域列表。")] SealLineDto[] Lines,
     [property: Description("识别用的模型（tiny / small / medium）。")] string Model,
+    [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration,
+    [property: Description("各阶段耗时统计（毫秒）。")] StageElapsedMs ElapsedMs);
+
+public sealed record UnwarpResponse(
+    [property: Description("展平后的图片（JPEG）。")] ProcessedImageDto Image,
     [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration,
     [property: Description("各阶段耗时统计（毫秒）。")] StageElapsedMs ElapsedMs);

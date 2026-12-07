@@ -42,8 +42,10 @@ internal static class DocumentEndpoints
             .WithName("UnwarpDocument")
             .WithTags("Document")
             .WithSummary("文档展平（UVDoc）")
-            .WithDescription("把拍照时弯曲、褶皱、透视变形的文档展平，返回同尺寸图片（format=png 默认，或 jpeg）。各阶段耗时写在响应头 X-Elapsed-Ms。")
+            .WithDescription("把拍照时弯曲、褶皱、透视变形的文档展平，返回同尺寸图片（format=png 默认，或 jpeg），各阶段耗时写在响应头 X-Elapsed-Ms；" +
+                "format=json 时返回 JSON（JPEG base64 + 耗时）。")
             .Produces(StatusCodes.Status200OK, contentType: "image/png")
+            .Produces<UnwarpResponse>()
             .Produces<OcrError>(StatusCodes.Status400BadRequest)
             .Produces<OcrError>(StatusCodes.Status401Unauthorized)
             .Produces<OcrError>(StatusCodes.Status500InternalServerError)
@@ -170,8 +172,8 @@ internal static class DocumentEndpoints
     {
         string format = string.IsNullOrWhiteSpace(upload.Format) ? "png" : upload.Format.Trim().ToLowerInvariant();
         if (format is "jpg") format = "jpeg";
-        if (format is not ("png" or "jpeg"))
-            return Results.BadRequest(new OcrError("format 必须是 png 或 jpeg。"));
+        if (format is not ("png" or "jpeg" or "json"))
+            return Results.BadRequest(new OcrError("format 必须是 png、jpeg 或 json。"));
 
         Stopwatch total = Stopwatch.StartNew();
         (PixelBuffer? image, double decodeMs, IResult? error) = await DecodeUploadedImageAsync(upload.File, engine, options, cancellationToken);
@@ -186,6 +188,13 @@ internal static class DocumentEndpoints
                 byte[] flat = extensions.Unwarper.Unwarp(
                     image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24);
                 double inferenceMs = stage.Elapsed.TotalMilliseconds;
+
+                if (format == "json")
+                {
+                    ProcessedImageDto encoded = ProcessedImageDto.Jpeg(flat, image.Width, image.Height, cancellationToken);
+                    total.Stop();
+                    return Results.Ok(new UnwarpResponse(encoded, GetBuildConfiguration(), Elapsed(decodeMs, inferenceMs, total)));
+                }
 
                 MemoryStream output = new();
                 ImageCodecs.Encode(flat, image.Width, image.Height, PixelFormat.Bgr24,

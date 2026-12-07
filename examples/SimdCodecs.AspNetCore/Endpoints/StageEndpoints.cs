@@ -56,7 +56,8 @@ internal static class StageEndpoints
             .WithSummary("仅执行单行文本识别（REC）")
             .WithDescription("复用共享 PaddleOcrAll 实例中的识别模型，对单行裁剪图片直接运行 CTC 识别；characters=true 时额外返回逐字框。" +
                 "表单字段 language（korean / eslav / cyrillic / arabic / th / el / devanagari / ta / te / latin / en）改用对应的 PP-OCRv5 语种模型，" +
-                "未传时使用 OCR__DefaultLanguage（空则用中文 model）。阿拉伯文等从右往左的文字按逻辑顺序返回。")
+                "未传时使用 OCR__DefaultLanguage（空则用中文 model），传 zh 强制用中文 model。阿拉伯文等从右往左的文字按逻辑顺序返回。" +
+                "characterPreset（digits / ascii）、allowedCharacters、blockedCharacters 限制可输出的字符。")
             .Produces<OcrRecognizeResponse>()
             .Produces<OcrError>(StatusCodes.Status400BadRequest)
             .Produces<OcrError>(StatusCodes.Status401Unauthorized)
@@ -196,17 +197,11 @@ internal static class StageEndpoints
         OcrServerOptions options,
         CancellationToken cancellationToken)
     {
-        string? language;
-        if (!string.IsNullOrWhiteSpace(upload.Language))
-        {
-            if (!ExtensionModels.TryNormalizeLanguage(upload.Language, out string name))
-                return Results.BadRequest(new OcrError($"language 必须是 {string.Join("、", ExtensionModels.Languages)} 之一。"));
-            language = name;
-        }
-        else
-        {
-            language = options.GetNormalizedDefaultLanguage();
-        }
+        if (!TryResolveLanguage(upload.Language, options, out string? language, out IResult? languageError))
+            return languageError!;
+        if (!CharacterFilters.TryResolve(upload.CharacterPreset, upload.AllowedCharacters, upload.BlockedCharacters,
+                out PaddleOcrCharacterFilter? filter, out string? filterError))
+            return Results.BadRequest(new OcrError(filterError!));
 
         string model = "";
         if (language is null && !engine.TryNormalizeModel(upload.Model, out model))
@@ -225,9 +220,8 @@ internal static class StageEndpoints
                 PaddleOcrRecognizer recognizer = language is null
                     ? (await engine.GetAsync(model)).Recognizer
                     : extensions.GetRecognizer(language);
-                PaddleOcrRecognitionResult result = upload.Characters
-                    ? recognizer.Recognize(image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24, new PaddleOcrRunOptions { ReturnCtcAlignment = true })
-                    : recognizer.Recognize(image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24);
+                PaddleOcrRecognitionResult result = recognizer.Recognize(image.Pixels, image.Width, image.Height, image.Stride,
+                    ImagePixelFormat.Bgr24, CharacterFilters.ToRunOptions(filter, upload.Characters));
                 double inferenceMs = stage.Elapsed.TotalMilliseconds;
                 total.Stop();
 

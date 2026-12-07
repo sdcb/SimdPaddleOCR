@@ -13,7 +13,7 @@ internal static class SystemEndpoints
 {
     public static void MapSystemEndpoints(this WebApplication app)
     {
-        app.MapGet("/health", (OcrEngine engine, ExtensionModels extensions) =>
+        app.MapGet("/health", (OcrEngine engine, ExtensionModels extensions, OcrServerOptions options) =>
             Results.Ok(new HealthResponse(
                 "ok",
                 engine.DefaultModel,
@@ -21,7 +21,9 @@ internal static class SystemEndpoints
                 engine.IsDocumentOrientationLoaded,
                 GetBuildConfiguration())
             {
-                LoadedExtensions = extensions.GetLoaded()
+                LoadedExtensions = extensions.GetLoaded(),
+                LoadedLanguagePipelines = engine.GetLoadedLanguagePipelines(),
+                Backend = options.Backend.ToString(),
             }))
             .WithName("HealthCheck")
             .WithTags("System")

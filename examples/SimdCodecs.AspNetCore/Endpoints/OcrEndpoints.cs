@@ -1,8 +1,5 @@
-using System.Buffers;
-using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-using Sdcb.SimdCodecs;
 using Sdcb.SimdCodecs.Abstractions;
 using Sdcb.SimdPaddleOCR;
 using static SimdCodecs.AspNetCore.Api;
@@ -14,7 +11,11 @@ internal static class OcrEndpoints
     public static void MapOcrEndpoints(this WebApplication app)
     {
         app.MapGet("/api/ocr/models", (OcrEngine engine) =>
-            Results.Ok(new OcrModelList(OcrEngine.Models, engine.DefaultModel) { Languages = ExtensionModels.Languages }))
+            Results.Ok(new OcrModelList(OcrEngine.Models, engine.DefaultModel)
+            {
+                Languages = ExtensionModels.Languages,
+                CharacterPresets = CharacterFilters.Presets,
+            }))
             .WithName("ListOcrModels")
             .WithTags("OCR")
             .WithSummary("列出可用 OCR 模型")
@@ -27,8 +28,11 @@ internal static class OcrEndpoints
             .WithTags("OCR")
             .WithSummary("识别图片中的文字（完整流水线）")
             .WithDescription("上传图片并选择 tiny、small 或 medium 模型，返回识别文本、检测框和耗时。" +
-                "表单字段 documentOrientation=true 时，先执行 0°/90°/180°/270° 整页方向检测并自动旋转扶正后再识别，检测框自动映射回原图坐标；" +
-                "表单字段 characters=true 时，每一行额外返回单字框。")
+                "documentOrientation=true 时先做 0°/90°/180°/270° 整页方向检测并扶正，检测框映射回原图坐标；" +
+                "unwarp=true 时（方向之后）再用 UVDoc 展平，此时坐标相对响应里的 processedImage；" +
+                "characters=true 时每一行额外返回单字框；" +
+                "language 选 PP-OCRv5 语种（用 model 的 v6 检测 + 该语种识别）；" +
+                "characterPreset（digits / ascii）、allowedCharacters、blockedCharacters 限制可输出的字符。")
             .Produces<OcrResponse>()
             .Produces<OcrError>(StatusCodes.Status400BadRequest)
             .Produces<OcrError>(StatusCodes.Status401Unauthorized)
@@ -39,11 +43,17 @@ internal static class OcrEndpoints
     public static async Task<IResult> RunFullOcrAsync(
         [FromForm] OcrUpload upload,
         OcrEngine engine,
+        ExtensionModels extensions,
         OcrServerOptions options,
         CancellationToken cancellationToken)
     {
         if (!engine.TryNormalizeModel(upload.Model, out string model))
             return Results.BadRequest(new OcrError("模型必须是 tiny、small 或 medium。"));
+        if (!TryResolveLanguage(upload.Language, options, out string? language, out IResult? languageError))
+            return languageError!;
+        if (!CharacterFilters.TryResolve(upload.CharacterPreset, upload.AllowedCharacters, upload.BlockedCharacters,
+                out PaddleOcrCharacterFilter? filter, out string? filterError))
+            return Results.BadRequest(new OcrError(filterError!));
 
         Stopwatch total = Stopwatch.StartNew();
         (PixelBuffer? image, double decodeMs, IResult? error) = await DecodeUploadedImageAsync(upload.File, engine, options, cancellationToken);
@@ -54,85 +64,37 @@ internal static class OcrEndpoints
         {
             try
             {
-                bool useDocOrientation = upload.DocumentOrientation ?? options.DefaultDocumentOrientation;
-                OcrDocumentOrientationDto? docOrientationDto = null;
-                double? orientationMs = null;
-                int appliedDocDegrees = 0;
+                PreparedPage page = PreparedPage.Prepare(image,
+                    upload.DocumentOrientation ?? options.DefaultDocumentOrientation, upload.Unwarp,
+                    engine, extensions);
 
-                byte[]? rotatedRent = null;
-                int ocrWidth = image.Width;
-                int ocrHeight = image.Height;
-                int ocrStride = image.Stride;
+                Stopwatch ocrWatch = Stopwatch.StartNew();
+                PaddleOcrAll ocr = await engine.GetAsync(model, language);
+                PaddleOcrResult result = ocr.Run(page.Pixels, page.Width, page.Height, page.Stride, ImagePixelFormat.Bgr24,
+                    CharacterFilters.ToRunOptions(filter, upload.Characters));
+                double ocrMs = ocrWatch.Elapsed.TotalMilliseconds;
+                ProcessedImageDto? processed = page.Unwarped ? page.EncodeIfTransformed(cancellationToken) : null;
+                total.Stop();
 
-                try
-                {
-                    if (useDocOrientation)
+                return Results.Ok(new OcrResponse(
+                    result.Text,
+                    result.DetectedCount,
+                    model,
+                    GetBuildConfiguration(),
+                    new OcrElapsedMs(
+                        Math.Round(decodeMs, 1),
+                        Math.Round(ocrMs, 1),
+                        Math.Round(total.Elapsed.TotalMilliseconds, 1))
                     {
-                        Stopwatch oriWatch = Stopwatch.StartNew();
-                        PaddleOcrDocumentOrientationClassifier docOri = engine.GetDocumentOrientationClassifier();
-                        PaddleOcrDocumentOrientationResult ori = docOri.Classify(
-                            image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24);
-                        appliedDocDegrees = ori.OrientationDegrees;
-                        docOrientationDto = new OcrDocumentOrientationDto(ori.Label, ori.OrientationDegrees, ori.Score);
-
-                        if (appliedDocDegrees != 0)
-                        {
-                            (ocrWidth, ocrHeight) = PaddleOcrDocumentRotation.RotatedSize(image.Width, image.Height, appliedDocDegrees);
-                            ocrStride = checked(ocrWidth * 3);
-                            int byteCount = checked(ocrStride * ocrHeight);
-                            rotatedRent = ArrayPool<byte>.Shared.Rent(byteCount);
-                            PaddleOcrDocumentRotation.Rotate(
-                                image.Pixels, image.Width, image.Height, image.Stride,
-                                ImagePixelFormat.Bgr24, appliedDocDegrees, rotatedRent.AsSpan(0, byteCount));
-                        }
-
-                        orientationMs = Math.Round(oriWatch.Elapsed.TotalMilliseconds, 1);
-                    }
-
-                    Stopwatch ocrWatch = Stopwatch.StartNew();
-                    PaddleOcrAll ocr = await engine.GetAsync(model);
-                    ReadOnlySpan<byte> ocrPixels = rotatedRent is not null
-                        ? rotatedRent.AsSpan(0, checked(ocrStride * ocrHeight))
-                        : image.Pixels;
-                    PaddleOcrResult result = upload.Characters
-                        ? ocr.Run(ocrPixels, ocrWidth, ocrHeight, ocrStride, ImagePixelFormat.Bgr24, new PaddleOcrRunOptions { ReturnCtcAlignment = true })
-                        : ocr.Run(ocrPixels, ocrWidth, ocrHeight, ocrStride, ImagePixelFormat.Bgr24);
-                    double ocrMs = ocrWatch.Elapsed.TotalMilliseconds;
-                    total.Stop();
-
-                    OcrLineDto[] lines =
-                    [
-                        .. result.Lines.Select(line =>
-                        {
-                            PaddleOcrLine mapped = appliedDocDegrees == 0
-                                ? line
-                                : PaddleOcrDocumentRotation.ToSource(line, image.Width, image.Height, appliedDocDegrees);
-                            return ToLineDto(mapped, upload.Characters);
-                        })
-                    ];
-
-                    return Results.Ok(new OcrResponse(
-                        result.Text,
-                        result.DetectedCount,
-                        model,
-                        GetBuildConfiguration(),
-                        new OcrElapsedMs(
-                            Math.Round(decodeMs, 1),
-                            Math.Round(ocrMs, 1),
-                            Math.Round(total.Elapsed.TotalMilliseconds, 1))
-                        {
-                            Orientation = orientationMs
-                        },
-                        lines)
-                    {
-                        DocumentOrientation = docOrientationDto
-                    });
-                }
-                finally
+                        Orientation = page.OrientationMs,
+                        Unwarp = page.UnwarpMs,
+                    },
+                    [.. result.Lines.Select(line => ToLineDto(page.ToSource(line), upload.Characters))])
                 {
-                    if (rotatedRent is not null)
-                        ArrayPool<byte>.Shared.Return(rotatedRent);
-                }
+                    DocumentOrientation = page.Orientation,
+                    Language = language,
+                    ProcessedImage = processed,
+                });
             }
             catch (Exception ex)
             {

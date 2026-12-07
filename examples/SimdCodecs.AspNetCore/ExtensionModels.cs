@@ -123,6 +123,12 @@ public sealed class ExtensionModels : IDisposable
         return [.. loaded];
     }
 
+    /// <summary>Recognition model and dictionary streams of a PP-OCRv5 language code.</summary>
+    internal static (Func<Stream> Model, Func<Stream> Dictionary) GetLanguageSource(string language) =>
+        LanguageModels.TryGetValue(language, out var source)
+            ? source
+            : throw new ArgumentOutOfRangeException(nameof(language), $"语种必须是 {string.Join("、", Languages)} 之一。");
+
     public static bool TryNormalizeLanguage(string? language, out string name)
     {
         name = language?.Trim().ToLowerInvariant() ?? string.Empty;

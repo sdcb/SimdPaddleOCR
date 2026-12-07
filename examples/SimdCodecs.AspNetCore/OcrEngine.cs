@@ -1,6 +1,10 @@
 using System.Collections.Concurrent;
 using System.Threading.Tasks;
 using Sdcb.SimdPaddleOCR;
+using Sdcb.SimdPaddleOCR.ModelProvider;
+using Sdcb.SimdPaddleOCR.Models.ChineseV6Medium;
+using Sdcb.SimdPaddleOCR.Models.ChineseV6Small;
+using Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny;
 using Sdcb.SimdPaddleOCR.Models.DocumentOrientation;
 using Sdcb.SimdPaddleOCR.Models.TextLineOrientation;
 
@@ -16,6 +20,7 @@ public sealed class OcrEngine : IDisposable
     private readonly PaddleOcrDocumentOrientationOptions _documentOrientationOptions;
     private readonly PaddleOcrClassifierOptions _classifierOptions;
     private readonly ConcurrentDictionary<string, Lazy<Task<PaddleOcrAll>>> _engines = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Lazy<Task<PaddleOcrAll>>> _languagePipelines = new(StringComparer.Ordinal);
     private readonly Lazy<PaddleOcrDocumentOrientationClassifier> _documentOrientation;
     private readonly Lazy<PaddleOcrClassifier> _standaloneClassifier;
 
@@ -46,6 +51,15 @@ public sealed class OcrEngine : IDisposable
             .OrderBy(k => Array.IndexOf(Models, k))
     ];
 
+    /// <summary>Loaded full-page pipelines of v6 detection + a PP-OCRv5 language, as <c>model:language</c>.</summary>
+    public string[] GetLoadedLanguagePipelines() =>
+    [
+        .. _languagePipelines
+            .Where(kv => kv.Value.IsValueCreated && kv.Value.Value.Status == TaskStatus.RanToCompletion)
+            .Select(kv => kv.Key)
+            .Order(StringComparer.Ordinal)
+    ];
+
     public bool TryNormalizeModel(string? model, out string name) =>
         TryNormalizeModel(model, DefaultModel, out name);
 
@@ -62,6 +76,22 @@ public sealed class OcrEngine : IDisposable
 
         return _engines.GetOrAdd(name, key => new Lazy<Task<PaddleOcrAll>>(
             () => LoadModelAsync(key, _ocrOptions),
+            LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+    }
+
+    /// <summary>
+    /// Full-page OCR for <paramref name="language"/>: null is the Chinese v6 model set; a PP-OCRv5 code pairs the
+    /// v6 detection model of <paramref name="model"/> with the text-line orientation model and that language's
+    /// recognizer (each pair is loaded once and keeps its own copy of the detection model).
+    /// </summary>
+    public Task<PaddleOcrAll> GetAsync(string model, string? language)
+    {
+        if (language is null) return GetAsync(model);
+        if (!TryNormalizeModel(model, out string name))
+            throw new ArgumentOutOfRangeException(nameof(model), "模型必须是 tiny、small 或 medium。");
+        var source = ExtensionModels.GetLanguageSource(language);
+        return _languagePipelines.GetOrAdd($"{name}:{language}", _ => new Lazy<Task<PaddleOcrAll>>(
+            () => LoadLanguagePipelineAsync(name, source),
             LazyThreadSafetyMode.ExecutionAndPublication)).Value;
     }
 
@@ -87,7 +117,7 @@ public sealed class OcrEngine : IDisposable
 
     public void Dispose()
     {
-        foreach (Lazy<Task<PaddleOcrAll>> lazy in _engines.Values)
+        foreach (Lazy<Task<PaddleOcrAll>> lazy in _engines.Values.Concat(_languagePipelines.Values))
         {
             if (!lazy.IsValueCreated)
                 continue;
@@ -103,6 +133,7 @@ public sealed class OcrEngine : IDisposable
         }
 
         _engines.Clear();
+        _languagePipelines.Clear();
 
         if (_documentOrientation.IsValueCreated)
         {
@@ -127,6 +158,22 @@ public sealed class OcrEngine : IDisposable
     {
         using Stream stream = TextLineOrientationModel.Provider.OpenRead();
         return new PaddleOcrClassifier(stream, _classifierOptions);
+    }
+
+    private async Task<PaddleOcrAll> LoadLanguagePipelineAsync(string model, (Func<Stream> Model, Func<Stream> Dictionary) source)
+    {
+        IPaddleOcrModelProvider detection = model switch
+        {
+            "tiny" => ChineseV6TinyModel.Detection,
+            "small" => ChineseV6SmallModel.Detection,
+            "medium" => ChineseV6MediumModel.Detection,
+            _ => throw new ArgumentOutOfRangeException(nameof(model))
+        };
+        await using Stream det = detection.OpenRead();
+        await using Stream? cls = _ocrOptions.UseDirectionClassification ? TextLineOrientationModel.Provider.OpenRead() : null;
+        await using Stream rec = source.Model();
+        await using Stream dictionary = source.Dictionary();
+        return await PaddleOcrAll.LoadAsync(det, cls, rec, dictionary, _ocrOptions);
     }
 
     private static Task<PaddleOcrAll> LoadModelAsync(string name, PaddleOcrOptions options) => name switch
