@@ -21,6 +21,8 @@ internal sealed class CompiledModel : IDisposable
     private OcrHead? _head;
     private CpuModel? _ctc, _logits;
 
+    /// <param name="model">the loaded graph to plan.</param>
+    /// <param name="intraOpThreads">CPU worker threads per run.</param>
     /// <param name="releaseInput">the caller writes a fresh input before every run and reads only the
     /// output (the detector): the CPU arena may reuse the input buffer after its last read.</param>
     /// <param name="exactStorage">GPU plans keep fp32 activations (models whose activations lose too much in

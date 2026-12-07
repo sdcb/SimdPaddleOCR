@@ -233,9 +233,13 @@ public readonly record struct PaddleOcrClassificationResult(uint Label, float Sc
 }
 
 /// <summary>CTC decode of one crop. <see cref="CtcSpans"/> is null unless alignment was requested.</summary>
+/// <param name="Text">Decoded text.</param>
+/// <param name="Score">Mean probability of the emitted tokens; 0 when nothing was emitted.</param>
+/// <param name="EmittedCount">Number of tokens the greedy CTC decode emitted.</param>
 /// <param name="ResizedWidth">
 /// Recognizer content width after the height-48 resize, before right padding.
 /// </param>
+/// <param name="TimeSteps">CTC time steps spanning <see cref="TensorWidth"/>.</param>
 public readonly record struct PaddleOcrRecognitionResult(string Text, float Score, int EmittedCount,
     int ResizedWidth, int TimeSteps)
 {

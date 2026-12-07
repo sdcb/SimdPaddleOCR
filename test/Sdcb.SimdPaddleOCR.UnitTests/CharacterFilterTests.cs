@@ -102,7 +102,8 @@ public class CharacterFilterTests
     public void RecognizerAppliesDefaultAndPerCallFilters()
     {
         using PixelBuffer line = ImageCodecs.Decode(File.ReadAllBytes(
-            Path.Combine(V3PostprocessTests.AssetDir, "rec", "en.png")), PixelFormat.Bgr24);
+            Path.Combine(V3PostprocessTests.AssetDir, "rec", "en.png")), PixelFormat.Bgr24,
+            cancellationToken: TestContext.Current.CancellationToken);
         using PaddleOcrModelSet models = PaddleOcrModelSet.Load(ChineseV6TinyModels.Default);
         PaddleOcrRecognizerOptions cpu = new() { Backend = OcrBackend.Cpu };
         using var plain = new PaddleOcrRecognizer(models.RecognitionModel, models.DictionaryUtf8.Span, cpu);
@@ -147,7 +148,8 @@ public class CharacterFilterTests
     {
         OcrBackend gpu = OperatingSystem.IsMacOS() ? OcrBackend.Metal : OcrBackend.Vulkan;
         using PixelBuffer page = ImageCodecs.Decode(File.ReadAllBytes(
-            Path.Combine(V3PostprocessTests.AssetDir, "layout.jpg")), PixelFormat.Bgr24);
+            Path.Combine(V3PostprocessTests.AssetDir, "layout.jpg")), PixelFormat.Bgr24,
+            cancellationToken: TestContext.Current.CancellationToken);
         PaddleOcrAll Load(OcrBackend b) => PaddleOcrAll.Load(ChineseV6TinyModels.Default, new PaddleOcrOptions
         {
             Detector = new() { Backend = b },
@@ -179,7 +181,8 @@ public class CharacterFilterTests
     public void PipelineFilterDropsWordGapSpacesWhenSpaceIsNotAllowed()
     {
         using PixelBuffer page = ImageCodecs.Decode(File.ReadAllBytes(
-            Path.Combine(V3PostprocessTests.AssetDir, "rec", "en.png")), PixelFormat.Bgr24);
+            Path.Combine(V3PostprocessTests.AssetDir, "rec", "en.png")), PixelFormat.Bgr24,
+            cancellationToken: TestContext.Current.CancellationToken);
         using PaddleOcrAll ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default, new PaddleOcrOptions
         {
             SpaceGapRatio = 0.5f,

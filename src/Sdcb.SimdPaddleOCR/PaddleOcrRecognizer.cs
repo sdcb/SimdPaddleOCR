@@ -297,7 +297,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
     /// <summary>
     /// Recognizes several same-target-width crops in one batched graph run.
     /// Every kernel iterates the batch dimension with per-sample math, so each
-    /// line's result is bit-identical to a standalone <see cref="Recognize"/>.
+    /// line's result is bit-identical to a standalone <see cref="Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>.
     /// </summary>
     internal void RecognizeBatch(byte[] cropBuffer, int[] offsets, int[] cropBytes,
         int[] widths, int[] heights, ReadOnlySpan<int> lineIndices, int targetWidth,

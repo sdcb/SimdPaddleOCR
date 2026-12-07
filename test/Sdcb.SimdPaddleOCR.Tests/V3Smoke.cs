@@ -50,10 +50,10 @@ internal static class V3Smoke
 
     private sealed record Options(string Engine, OcrBackend Backend, string Assets, string? Out, int Count, int Warmup);
 
-    public static int Run(string[] args) => Main(args, benchmark: false);
-    public static int Benchmark(string[] args) => Main(args, benchmark: true);
+    public static int Run(string[] args) => RunCore(args, benchmark: false);
+    public static int Benchmark(string[] args) => RunCore(args, benchmark: true);
 
-    private static int Main(string[] args, bool benchmark)
+    private static int RunCore(string[] args, bool benchmark)
     {
         string? name = null, outPath = null, assets = null;
         string engine = "sharp";

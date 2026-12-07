@@ -39,7 +39,8 @@ internal interface IOcrSession : IDisposable
     ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input, int inputIndex);
     /// <summary>Number of graph outputs (layout / table models have several; OCR models one).</summary>
     int OutputCount { get; }
-    /// <summary>Graph output <paramref name="index"/> of the last <see cref="RunInternal"/> (0 is what it returned);
+    /// <summary>Graph output <paramref name="index"/> of the last run (0 is what <see cref="RunInternal(ReadOnlySpan{float})"/> or
+    /// <see cref="RunInternal(ReadOnlySpan{float}, int)"/> returned);
     /// valid until the next run or reshape.</summary>
     ReadOnlySpan<float> GetOutput(int index);
     /// <summary>Logical shape of graph output <paramref name="index"/> for the current input shape.</summary>
