@@ -11,6 +11,15 @@ namespace SimdCodecs.AspNetCore;
 
 internal static class Api
 {
+    public static PageCorrectionDto ToCorrectionDto(PaddleOcrLayoutRectifier rectifier) => new(
+        rectifier.Kind switch
+        {
+            PaddleOcrPageCorrectionKind.QuarterTurn => "quarter_turn",
+            PaddleOcrPageCorrectionKind.Homography => "homography",
+            _ => "none",
+        },
+        rectifier.QuarterTurns, rectifier.Homography);
+
     /// <summary>Form <c>language</c>, else <c>OCR:DefaultLanguage</c>; null means the Chinese PP-OCRv6 model.</summary>
     public static bool TryResolveLanguage(string? requested, OcrServerOptions options, out string? language, out IResult? error)
     {

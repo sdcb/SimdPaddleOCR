@@ -95,14 +95,7 @@ internal static class DocumentEndpoints
                         r.Label, r.ClassId, r.Score, [r.X1, r.Y1, r.X2, r.Y2],
                         [.. r.Polygon.Select(p => new[] { p.X, p.Y })], r.Order))],
                     new PageDeformationDto(d.RollDegrees, d.QuadrantConfidence, d.ShearDegrees, d.KeystoneX, d.KeystoneY),
-                    new PageCorrectionDto(
-                        rectifier.Kind switch
-                        {
-                            PaddleOcrPageCorrectionKind.QuarterTurn => "quarter_turn",
-                            PaddleOcrPageCorrectionKind.Homography => "homography",
-                            _ => "none",
-                        },
-                        rectifier.QuarterTurns, rectifier.Homography),
+                    ToCorrectionDto(rectifier),
                     GetBuildConfiguration(),
                     Elapsed(decodeMs, inferenceMs, total)));
             }

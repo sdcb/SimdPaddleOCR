@@ -49,5 +49,10 @@
              Link="wwwroot\sample.jpg"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
+    <!-- Per-mode sample images for the web UI, served from /samples/. -->
+    <Content Include="..\..\test\assets\v3\layout.jpg;..\..\test\assets\v3\layout-rot90.jpg;..\..\test\assets\v3\table-wired.jpg;..\..\test\assets\v3\table-wireless.png;..\..\test\assets\v3\seal.png;..\..\test\assets\v3\unwarp.jpg"
+             Link="wwwroot\samples\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

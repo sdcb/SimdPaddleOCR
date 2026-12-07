@@ -83,6 +83,7 @@ app.MapSystemEndpoints();
 app.MapOcrEndpoints();
 app.MapStageEndpoints();
 app.MapDocumentEndpoints();
+app.MapDocumentParseEndpoints();
 
 app.Run();
 

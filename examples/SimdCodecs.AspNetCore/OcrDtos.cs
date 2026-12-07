@@ -201,3 +201,71 @@ public sealed record UnwarpResponse(
     [property: Description("展平后的图片（JPEG）。")] ProcessedImageDto Image,
     [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration,
     [property: Description("各阶段耗时统计（毫秒）。")] StageElapsedMs ElapsedMs);
+
+public sealed record DocumentLineDto(
+    [property: Description("文本行内容。")] string Text,
+    [property: Description("识别置信度（0~1）。")] float Score,
+    [property: Description("文本行 4 个顶点坐标（相对区域裁剪图）。")] float[][] Box);
+
+public sealed record DocumentTableDto(
+    [property: Description("表格类型：Wired（有线表）或 Wireless（无线表）。")] string Type,
+    [property: Description("表格分类置信度（0~1）。")] float TypeScore,
+    [property: Description("结构识别置信度（0~1）。")] float StructureScore,
+    [property: Description("合并 OCR 文本后的完整 HTML 表格。")] string Html,
+    [property: Description("单元格外接矩形（相对区域裁剪图）。")] TableCellDto[] Cells);
+
+public sealed record DocumentRegionDto(
+    [property: Description("区域类别（PP-DocLayoutV4 的 25 类之一）。")] string Label,
+    [property: Description("处理方式：text（OCR）、table（表格识别）、seal（印章识别）、skipped（图片、图表、公式等不识别，或区域为空）。")] string Kind,
+    [property: Description("阅读顺序（从 1 开始）；不参与排序的区域为 null。")] int? Order,
+    [property: Description("版面检测置信度（0~1）。")] float Score,
+    [property: Description("外接矩形 [x1, y1, x2, y2]（处理后整页的像素坐标）。")] int[] Box,
+    [property: Description("区域四边形角点 [[x,y], ...]（处理后整页的像素坐标）。")] float[][] Polygon)
+{
+    [Description("区域文字（text / table / seal）。")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Text { get; init; }
+
+    [Description("文字区域的逐行结果。")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DocumentLineDto[]? Lines { get; init; }
+
+    [Description("表格区域的识别结果。")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DocumentTableDto? Table { get; init; }
+
+    [Description("印章区域的文字。")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SealLineDto[]? Seal { get; init; }
+}
+
+public sealed record DocumentElapsedMs(
+    [property: Description("图片解码耗时（毫秒）。")] double Decode,
+    [property: Description("整页方向分类与旋转耗时（毫秒）；未启用时为 null。")] double? Orientation,
+    [property: Description("文档展平耗时（毫秒）；未启用时为 null。")] double? Unwarp,
+    [property: Description("版面分析耗时（毫秒）。")] double Layout,
+    [property: Description("各区域裁剪与识别耗时（毫秒，含首次加载模型）。")] double Regions,
+    [property: Description("请求总耗时（毫秒）。")] double Total);
+
+public sealed record DocumentResponse(
+    [property: Description("处理后（扶正 / 展平后）的页面宽度。")] int Width,
+    [property: Description("处理后的页面高度。")] int Height,
+    [property: Description("按阅读顺序拼接的所有区域文字。")] string Text,
+    [property: Description("区域列表：先按阅读顺序，再是不参与排序的区域。")] DocumentRegionDto[] Regions,
+    [property: Description("模型估计的页面形变。")] PageDeformationDto Deformation,
+    [property: Description("区域裁剪采用的矫正方式。")] PageCorrectionDto Correction,
+    [property: Description("OCR 模型（tiny / small / medium）。")] string Model,
+    [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration,
+    [property: Description("各阶段耗时统计（毫秒）。")] DocumentElapsedMs ElapsedMs)
+{
+    [Description("识别用的 PP-OCRv5 语种代码；null 表示中文 PP-OCRv6。")]
+    public string? Language { get; init; }
+
+    [Description("整页方向分类结果；仅当启用 documentOrientation 时返回。")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OcrDocumentOrientationDto? DocumentOrientation { get; init; }
+
+    [Description("旋转或展平后实际参与分析的页面（JPEG）；页面未变化时不返回。坐标都相对这张图。")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessedImageDto? ProcessedImage { get; init; }
+}

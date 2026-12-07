@@ -36,7 +36,23 @@ internal static class SystemEndpoints
             string? path = ResolveSampleImage(env);
             return path is null ? Results.NotFound() : Results.File(path, "image/jpeg");
         }).ExcludeFromDescription();
+
+        // Published builds serve wwwroot/samples as static files; this covers `dotnet run` from the project folder.
+        app.MapGet("/samples/{name}", (string name, IWebHostEnvironment env) =>
+        {
+            if (!Samples.Contains(name, StringComparer.Ordinal))
+                return Results.NotFound();
+            string? path = new[]
+            {
+                Path.Combine(env.WebRootPath, "samples", name),
+                Path.GetFullPath(Path.Combine(env.ContentRootPath, "..", "..", "test", "assets", "v3", name)),
+            }.FirstOrDefault(File.Exists);
+            return path is null ? Results.NotFound() : Results.File(path, name.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : "image/jpeg");
+        }).ExcludeFromDescription();
     }
+
+    private static readonly string[] Samples =
+        ["layout.jpg", "layout-rot90.jpg", "table-wired.jpg", "table-wireless.png", "seal.png", "unwarp.jpg"];
 
     public static string? ResolveSampleImage(IWebHostEnvironment env)
     {
