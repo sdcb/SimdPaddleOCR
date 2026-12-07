@@ -72,7 +72,7 @@ public sealed class PaddleOcrDocumentOrientationOptions
 {
     /// <summary>Compute backend for the orientation graph. Default <see cref="OcrBackend.Auto"/>.</summary>
     public OcrBackend Backend { get; init; } = OcrBackend.Auto;
-    /// <summary>CPU operator threads; 0 (default) uses up to 4 logical processors, otherwise 1 to 16.</summary>
+    /// <summary>CPU operator threads per call; 0 (default) uses every logical processor up to 16, otherwise 1 to 16.</summary>
     public int IntraOpThreads { get; init; }
     public long MaxImagePixels { get; init; } = 40_000_000;
     /// <summary>

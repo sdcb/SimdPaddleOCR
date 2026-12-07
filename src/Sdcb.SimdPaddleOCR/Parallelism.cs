@@ -12,6 +12,22 @@ internal static class Parallelism
     // so a lone REC worker should not idle half the machine.
     public const int MaxRecognizerIntraOpThreads = 8;
 
+    /// <summary>Largest CPU operator thread count of one session (CompiledModel clamps to it too).</summary>
+    public const int MaxIntraOpThreads = 16;
+
+    // Standalone stages (layout, unwarping, seal, table, document orientation): an
+    // explicit value wins, 0 uses every logical processor up to 16. The former cap
+    // of 4 left the document models 1.4-2.6x slower on 8-16 thread x64 machines
+    // (layout-v4 5800X 530 -> 220 ms, 5950X 628 -> 285 ms, H365 670 -> 315 ms),
+    // partly because Windows packs a few busy threads onto SMT siblings. Concurrent
+    // callers did not lose throughput: 4-16 parallel layout calls on the 5800X
+    // ran at the same calls/s with 1, 4 or 16 threads per call.
+    public static int ResolveStageThreads(int intraOpThreads) =>
+        ResolveStageThreads(intraOpThreads, Environment.ProcessorCount);
+
+    public static int ResolveStageThreads(int intraOpThreads, int processorCount) =>
+        intraOpThreads > 0 ? intraOpThreads : MathCompat.Clamp(processorCount, 1, MaxIntraOpThreads);
+
     public static int ResolveLineWorkers(int lineWorkerCount) =>
         ResolveLineWorkers(lineWorkerCount, Environment.ProcessorCount);
 

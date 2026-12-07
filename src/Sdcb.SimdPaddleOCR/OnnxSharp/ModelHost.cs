@@ -38,7 +38,7 @@ internal sealed class ModelHost : IDisposable
                 throw new ArgumentOutOfRangeException("options", "MaxPooledSessions must not be negative.");
             if (maxImagePixels < 1)
                 throw new ArgumentOutOfRangeException("options", "MaxImagePixels must be positive.");
-            Threads = intraOpThreads == 0 ? Math.Min(Environment.ProcessorCount, 4) : intraOpThreads;
+            Threads = Parallelism.ResolveStageThreads(intraOpThreads);
             _maxImagePixels = maxImagePixels;
             compiled = compile(Threads);
             inspect?.Invoke(compiled);

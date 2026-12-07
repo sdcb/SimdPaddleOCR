@@ -2,7 +2,7 @@
 
 [中文](../cn/document.md) | **English**
 
-The document models load PaddlePaddle's official ONNX exports **as they are** (no onnxsim, no pinned input shapes); the model packages live in [SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models). They are standalone entry points, not part of `PaddleOcrAll`. Every entry point takes interleaved pixels (default `Bgr24`, `stride = 0` for tightly packed rows), is thread-safe, and takes a `Backend` in its options.
+The document models load PaddlePaddle's official ONNX exports **as they are** (no onnxsim, no pinned input shapes); the model packages live in [SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models). They are standalone entry points, not part of `PaddleOcrAll`. Every entry point takes interleaved pixels (default `Bgr24`, `stride = 0` for tightly packed rows), is thread-safe, and takes a `Backend` in its options. CPU inference uses every logical processor (up to 16) per call by default; set `IntraOpThreads` to change it.
 
 | Capability | Entry point | Model package | Upstream model |
 |---|---|---|---|

@@ -2,7 +2,7 @@
 
 **中文** | [English](../en/document.md)
 
-文档理解的模型都是 PaddlePaddle 官方 ONNX 导出**原样**加载（不经 onnxsim 化简、不固定输入尺寸），模型包在 [SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)。它们是独立入口，不在 `PaddleOcrAll` 里；每个入口都接受交错像素（默认 `Bgr24`，`stride = 0` 表示紧密排列），线程安全，构造时可通过 Options 选择 `Backend`。
+文档理解的模型都是 PaddlePaddle 官方 ONNX 导出**原样**加载（不经 onnxsim 化简、不固定输入尺寸），模型包在 [SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)。它们是独立入口，不在 `PaddleOcrAll` 里；每个入口都接受交错像素（默认 `Bgr24`，`stride = 0` 表示紧密排列），线程安全，构造时可通过 Options 选择 `Backend`。CPU 推理默认每次调用使用全部逻辑处理器（最多 16 个），可用 `IntraOpThreads` 指定。
 
 | 能力 | 入口 | 模型包 | 上游模型 |
 |---|---|---|---|

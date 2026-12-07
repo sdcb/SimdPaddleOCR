@@ -48,7 +48,11 @@ internal static class V3Smoke
         ("en", Models.EnglishV5.EnglishV5Model.OpenRead, Models.EnglishV5.EnglishV5Model.OpenDictionary),
     ];
 
-    private sealed record Options(string Engine, OcrBackend Backend, string Assets, string? Out, int Count, int Warmup);
+    private sealed record Options(string Engine, OcrBackend Backend, string Assets, string? Out, int Count, int Warmup)
+    {
+        /// <summary>IntraOpThreads of the document-model stages in --benchmark-v3; 0 is the library default.</summary>
+        public int Threads { get; init; }
+    }
 
     public static int Run(string[] args) => RunCore(args, benchmark: false);
     public static int Benchmark(string[] args) => RunCore(args, benchmark: true);
@@ -57,7 +61,7 @@ internal static class V3Smoke
     {
         string? name = null, outPath = null, assets = null;
         string engine = "sharp";
-        int count = 20, warmup = 1;
+        int count = 20, warmup = 1, threads = 0;
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"missing value for {args[i]}");
@@ -68,6 +72,7 @@ internal static class V3Smoke
                 case "--assets": assets = Next(); break;
                 case "--count": count = int.Parse(Next()); break;
                 case "--warmup": warmup = int.Parse(Next()); break;
+                case "--threads": threads = int.Parse(Next()); break;
                 default:
                     if (name is null && !args[i].StartsWith("--")) name = args[i].ToLowerInvariant();
                     else throw new ArgumentException($"unknown argument: {args[i]}");
@@ -90,7 +95,7 @@ internal static class V3Smoke
             "auto" => OcrBackend.Auto,
             _ => throw new ArgumentException($"unknown engine: {engine}"),
         };
-        Options o = new(engine, backend, Path.GetFullPath(assets ?? FindAssets()), outPath, count, warmup);
+        Options o = new(engine, backend, Path.GetFullPath(assets ?? FindAssets()), outPath, count, warmup) { Threads = threads };
         if (benchmark) return RunBenchmark(name, o);
 
         // "all", or a comma-separated subset (CI runs the light models on every platform)
@@ -561,7 +566,7 @@ internal static class V3Smoke
             case "tablecls":
             {
                 (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "table-wired.jpg"));
-                var c = new PaddleOcrTableClassifier(TableClassificationModel.OpenRead(), new PaddleOcrTableClassifierOptions { Backend = o.Backend });
+                var c = new PaddleOcrTableClassifier(TableClassificationModel.OpenRead(), new PaddleOcrTableClassifierOptions { Backend = o.Backend, IntraOpThreads = o.Threads });
                 work = () => c.Classify(px, w, h);
                 owned = [c];
                 what = $"table-wired.jpg {w}x{h}";
@@ -571,7 +576,7 @@ internal static class V3Smoke
             {
                 (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "table-wireless.png"));
                 var t = new PaddleOcrTableStructureRecognizer(TableStructureModel.OpenRead(), TableStructureModel.ReadDictionary(),
-                    new PaddleOcrTableStructureRecognizerOptions { Backend = o.Backend });
+                    new PaddleOcrTableStructureRecognizerOptions { Backend = o.Backend, IntraOpThreads = o.Threads });
                 work = () => t.Recognize(px, w, h);
                 owned = [t];
                 what = $"table-wireless.png {w}x{h} (SLANet_plus, 42 decode steps)";
@@ -590,7 +595,7 @@ internal static class V3Smoke
             case "seal":
             {
                 (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "seal.png"));
-                var det = new PaddleOcrSealDetector(SealDetectionModel.OpenRead(), new PaddleOcrSealDetectorOptions { Backend = o.Backend });
+                var det = new PaddleOcrSealDetector(SealDetectionModel.OpenRead(), new PaddleOcrSealDetectorOptions { Backend = o.Backend, IntraOpThreads = o.Threads });
                 work = () => det.Detect(px, w, h);
                 owned = [det];
                 what = $"seal.png {w}x{h} (detection only)";
@@ -599,7 +604,7 @@ internal static class V3Smoke
             case "unwarp":
             {
                 (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "unwarp.jpg"));
-                var u = new PaddleOcrDocumentUnwarper(DocumentUnwarpingModel.OpenRead(), new PaddleOcrDocumentUnwarperOptions { Backend = o.Backend });
+                var u = new PaddleOcrDocumentUnwarper(DocumentUnwarpingModel.OpenRead(), new PaddleOcrDocumentUnwarperOptions { Backend = o.Backend, IntraOpThreads = o.Threads });
                 byte[] dst = new byte[px.Length];
                 work = () => u.Unwarp(px, w, h, 0, ImagePixelFormat.Bgr24, dst);
                 owned = [u];
@@ -609,7 +614,7 @@ internal static class V3Smoke
             case "layout":
             {
                 (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "layout.jpg"));
-                var det = new PaddleOcrLayoutDetector(DocLayoutV3Model.OpenRead(), new PaddleOcrLayoutDetectorOptions { Backend = o.Backend });
+                var det = new PaddleOcrLayoutDetector(DocLayoutV3Model.OpenRead(), new PaddleOcrLayoutDetectorOptions { Backend = o.Backend, IntraOpThreads = o.Threads });
                 work = () => det.Detect(px, w, h);
                 owned = [det];
                 what = $"layout.jpg {w}x{h} (PP-DocLayoutV3, 800x800)";
@@ -618,7 +623,7 @@ internal static class V3Smoke
             case "layout-v4":
             {
                 (byte[] px, int w, int h) = LoadBgr(Path.Combine(o.Assets, "layout.jpg"));
-                var det = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead(), new PaddleOcrLayoutDetectorOptions { Backend = o.Backend });
+                var det = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead(), new PaddleOcrLayoutDetectorOptions { Backend = o.Backend, IntraOpThreads = o.Threads });
                 work = () => det.Detect(px, w, h);
                 owned = [det];
                 what = $"layout.jpg {w}x{h} (PP-DocLayoutV4, 800x800)";

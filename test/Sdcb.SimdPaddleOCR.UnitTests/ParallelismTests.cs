@@ -23,4 +23,14 @@ public class ParallelismTests
     [InlineData(1, 32, 8)]
     public void ResolveRecognizerIntraOp(int lineWorkers, int processorCount, int expected) =>
         Assert.Equal(expected, Parallelism.ResolveRecognizerIntraOp(lineWorkers, processorCount));
+
+    [Theory]
+    [InlineData(0, 4, 4)]
+    [InlineData(0, 16, 16)]
+    [InlineData(0, 32, 16)]
+    [InlineData(0, 1, 1)]
+    [InlineData(0, 0, 1)]
+    [InlineData(2, 32, 2)]
+    public void ResolveStageThreads(int requested, int processorCount, int expected) =>
+        Assert.Equal(expected, Parallelism.ResolveStageThreads(requested, processorCount));
 }
