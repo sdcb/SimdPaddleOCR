@@ -374,5 +374,41 @@
     for (const line of activeLines) drawLine(ctx, line);
   }
 
-  global.OcrOverlay = { draw };
+  // Outlined, lightly filled polygons with an optional label at the first point.
+  // shapes: [{ points: [[x,y],...], color: "#rrggbb", label?: string, offset?: [dx, dy] }]
+  function drawShapes(ctx, shapes) {
+    if (!ctx || !shapes?.length) return;
+    const scale = Math.max(1, Math.min(ctx.canvas.width, ctx.canvas.height) / 800);
+    for (const shape of shapes) {
+      const [dx, dy] = shape.offset || [0, 0];
+      const pts = (shape.points || []).map((p) => [Number(p[0]) + dx, Number(p[1]) + dy]);
+      if (pts.length < 2 || pts.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) continue;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.save();
+      ctx.globalAlpha = shape.fillAlpha ?? 0.12;
+      ctx.fillStyle = shape.color;
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = shape.color;
+      ctx.lineWidth = 2 * scale;
+      ctx.stroke();
+      if (!shape.label) continue;
+      const size = Math.round(12 * scale);
+      ctx.font = `bold ${size}px ${FONT_STACK}`;
+      const width = ctx.measureText(shape.label).width + 8;
+      const x = Math.min(...pts.map((p) => p[0]));
+      const y = Math.max(size + 4, Math.min(...pts.map((p) => p[1])));
+      ctx.fillStyle = shape.color;
+      ctx.fillRect(x, y - size - 4, width, size + 4);
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(shape.label, x + 4, y - 2);
+    }
+  }
+
+  global.OcrOverlay = { draw, drawShapes };
 })(typeof window !== "undefined" ? window : globalThis);
