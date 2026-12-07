@@ -109,23 +109,23 @@ finally
 | `Sdcb.SimdPaddleOCR.Models.ChineseV6Medium`     | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium)         | PP-OCRv6 medium；`ChineseV6MediumModels.Default`                               |
 | `Sdcb.SimdPaddleOCR.Models.TextLineOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TextLineOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TextLineOrientation) | PP-LCNet 文本行方向 CLS，被三个中文模型包传递引用                              |
 | `Sdcb.SimdPaddleOCR.Models.DocumentOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocumentOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocumentOrientation) | 整页方向 PP-LCNet_x1_0_doc_ori（[SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)） |
-| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | `1.0.1` | 版面分析 PP-DocLayoutV3 |
-| `Sdcb.SimdPaddleOCR.Models.DocLayoutV4` | `1.0.0` | 版面分析 PP-DocLayoutV4（四边形区域、页面形变） |
-| `Sdcb.SimdPaddleOCR.Models.TableClassification` | `1.0.1` | 表格分类 PP-LCNet_x1_0_table_cls |
-| `Sdcb.SimdPaddleOCR.Models.TableStructure` | `1.0.1` | 表格结构 SLANet_plus |
-| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | `1.0.1` | 文档展平 UVDoc |
-| `Sdcb.SimdPaddleOCR.Models.SealDetection` | `1.0.1` | 印章文字检测 PP-OCRv4_mobile_seal_det |
-| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `1.0.1` | PP-OCRv5 韩文识别 |
-| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `1.0.1` | PP-OCRv5 东斯拉夫语识别 |
-| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `1.0.1` | PP-OCRv5 西里尔文字识别 |
-| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `1.0.1` | PP-OCRv5 阿拉伯文字识别 |
-| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `1.0.1` | PP-OCRv5 泰文识别 |
-| `Sdcb.SimdPaddleOCR.Models.GreekV5` | `1.0.1` | PP-OCRv5 希腊文识别 |
-| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `1.0.1` | PP-OCRv5 天城文识别 |
-| `Sdcb.SimdPaddleOCR.Models.TamilV5` | `1.0.1` | PP-OCRv5 泰米尔文识别 |
-| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `1.0.1` | PP-OCRv5 泰卢固文识别 |
-| `Sdcb.SimdPaddleOCR.Models.LatinV5` | `1.0.1` | PP-OCRv5 拉丁文字识别 |
-| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `1.0.1` | PP-OCRv5 英文识别 |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocLayoutV3.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocLayoutV3) | 版面分析 PP-DocLayoutV3 |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV4` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocLayoutV4.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocLayoutV4) | 版面分析 PP-DocLayoutV4（四边形区域、页面形变） |
+| `Sdcb.SimdPaddleOCR.Models.TableClassification` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TableClassification.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TableClassification) | 表格分类 PP-LCNet_x1_0_table_cls |
+| `Sdcb.SimdPaddleOCR.Models.TableStructure` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TableStructure.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TableStructure) | 表格结构 SLANet_plus |
+| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocumentUnwarping.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocumentUnwarping) | 文档展平 UVDoc |
+| `Sdcb.SimdPaddleOCR.Models.SealDetection` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.SealDetection.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.SealDetection) | 印章文字检测 PP-OCRv4_mobile_seal_det |
+| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.KoreanV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.KoreanV5) | PP-OCRv5 韩文识别 |
+| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.EastSlavicV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.EastSlavicV5) | PP-OCRv5 东斯拉夫语识别 |
+| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.CyrillicV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.CyrillicV5) | PP-OCRv5 西里尔文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ArabicV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ArabicV5) | PP-OCRv5 阿拉伯文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ThaiV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ThaiV5) | PP-OCRv5 泰文识别 |
+| `Sdcb.SimdPaddleOCR.Models.GreekV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.GreekV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.GreekV5) | PP-OCRv5 希腊文识别 |
+| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DevanagariV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DevanagariV5) | PP-OCRv5 天城文识别 |
+| `Sdcb.SimdPaddleOCR.Models.TamilV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TamilV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TamilV5) | PP-OCRv5 泰米尔文识别 |
+| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TeluguV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TeluguV5) | PP-OCRv5 泰卢固文识别 |
+| `Sdcb.SimdPaddleOCR.Models.LatinV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.LatinV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.LatinV5) | PP-OCRv5 拉丁文字识别 |
+| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.EnglishV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.EnglishV5) | PP-OCRv5 英文识别 |
 
 每个 `IPaddleOcrModelProvider` 提供 `Name`、`Kind`、`Format`、语言和版本元数据以及 `OpenRead()` / `OpenReadAsync()`。完整 OCR 组合由 `PaddleOcrModelBundle` 表达（DET、REC、字典和可选 CLS）。当前语言代码为 `zh`。3.0 预览包（版面、表格、展平、印章、PP-OCRv5 语种）不实现 `IPaddleOcrModelProvider`，只暴露 `OpenRead()` 等 `Stream` 入口，用法见 [3.0 文档理解与多语种识别](#30-文档理解与多语种识别预览)。单个模型也可被其他推理实现消费，例如 `ChineseV6TinyModel.Detection.OpenReadAsync()`。`PaddleOcrDetector`、`PaddleOcrClassifier`、`PaddleOcrRecognizer`、`PaddleOcrDocumentOrientationClassifier` 和 `PaddleOcrAll` 均提供 Stream 加载入口；解析完成后不会继续保留完整的 ONNX 原始字节。
 

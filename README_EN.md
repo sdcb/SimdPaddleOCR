@@ -109,23 +109,23 @@ finally
 | `Sdcb.SimdPaddleOCR.Models.ChineseV6Medium`     | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ChineseV6Medium)         | PP-OCRv6 medium; `ChineseV6MediumModels.Default`                                                      |
 | `Sdcb.SimdPaddleOCR.Models.TextLineOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TextLineOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TextLineOrientation) | PP-LCNet text-line orientation CLS, transitively referenced by the three Chinese model packages       |
 | `Sdcb.SimdPaddleOCR.Models.DocumentOrientation` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocumentOrientation.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocumentOrientation) | Page orientation, PP-LCNet_x1_0_doc_ori ([SimdPaddleOCR.Models](https://github.com/sdcb/SimdPaddleOCR.Models)) |
-| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | `1.0.1` | Layout analysis, PP-DocLayoutV3 |
-| `Sdcb.SimdPaddleOCR.Models.DocLayoutV4` | `1.0.0` | Layout analysis, PP-DocLayoutV4 (quadrilateral regions, page deformation) |
-| `Sdcb.SimdPaddleOCR.Models.TableClassification` | `1.0.1` | Table classification, PP-LCNet_x1_0_table_cls |
-| `Sdcb.SimdPaddleOCR.Models.TableStructure` | `1.0.1` | Table structure, SLANet_plus |
-| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | `1.0.1` | Document unwarping, UVDoc |
-| `Sdcb.SimdPaddleOCR.Models.SealDetection` | `1.0.1` | Seal text detection, PP-OCRv4_mobile_seal_det |
-| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | `1.0.1` | PP-OCRv5 Korean recognition |
-| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | `1.0.1` | PP-OCRv5 East Slavic recognition |
-| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | `1.0.1` | PP-OCRv5 Cyrillic recognition |
-| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | `1.0.1` | PP-OCRv5 Arabic-script recognition |
-| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | `1.0.1` | PP-OCRv5 Thai recognition |
-| `Sdcb.SimdPaddleOCR.Models.GreekV5` | `1.0.1` | PP-OCRv5 Greek recognition |
-| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | `1.0.1` | PP-OCRv5 Devanagari recognition |
-| `Sdcb.SimdPaddleOCR.Models.TamilV5` | `1.0.1` | PP-OCRv5 Tamil recognition |
-| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | `1.0.1` | PP-OCRv5 Telugu recognition |
-| `Sdcb.SimdPaddleOCR.Models.LatinV5` | `1.0.1` | PP-OCRv5 Latin-script recognition |
-| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | `1.0.1` | PP-OCRv5 English recognition |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV3` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocLayoutV3.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocLayoutV3) | Layout analysis, PP-DocLayoutV3 |
+| `Sdcb.SimdPaddleOCR.Models.DocLayoutV4` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocLayoutV4.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocLayoutV4) | Layout analysis, PP-DocLayoutV4 (quadrilateral regions, page deformation) |
+| `Sdcb.SimdPaddleOCR.Models.TableClassification` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TableClassification.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TableClassification) | Table classification, PP-LCNet_x1_0_table_cls |
+| `Sdcb.SimdPaddleOCR.Models.TableStructure` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TableStructure.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TableStructure) | Table structure, SLANet_plus |
+| `Sdcb.SimdPaddleOCR.Models.DocumentUnwarping` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DocumentUnwarping.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DocumentUnwarping) | Document unwarping, UVDoc |
+| `Sdcb.SimdPaddleOCR.Models.SealDetection` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.SealDetection.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.SealDetection) | Seal text detection, PP-OCRv4_mobile_seal_det |
+| `Sdcb.SimdPaddleOCR.Models.KoreanV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.KoreanV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.KoreanV5) | PP-OCRv5 Korean recognition |
+| `Sdcb.SimdPaddleOCR.Models.EastSlavicV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.EastSlavicV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.EastSlavicV5) | PP-OCRv5 East Slavic recognition |
+| `Sdcb.SimdPaddleOCR.Models.CyrillicV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.CyrillicV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.CyrillicV5) | PP-OCRv5 Cyrillic recognition |
+| `Sdcb.SimdPaddleOCR.Models.ArabicV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ArabicV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ArabicV5) | PP-OCRv5 Arabic-script recognition |
+| `Sdcb.SimdPaddleOCR.Models.ThaiV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.ThaiV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.ThaiV5) | PP-OCRv5 Thai recognition |
+| `Sdcb.SimdPaddleOCR.Models.GreekV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.GreekV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.GreekV5) | PP-OCRv5 Greek recognition |
+| `Sdcb.SimdPaddleOCR.Models.DevanagariV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.DevanagariV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.DevanagariV5) | PP-OCRv5 Devanagari recognition |
+| `Sdcb.SimdPaddleOCR.Models.TamilV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TamilV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TamilV5) | PP-OCRv5 Tamil recognition |
+| `Sdcb.SimdPaddleOCR.Models.TeluguV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.TeluguV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.TeluguV5) | PP-OCRv5 Telugu recognition |
+| `Sdcb.SimdPaddleOCR.Models.LatinV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.LatinV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.LatinV5) | PP-OCRv5 Latin-script recognition |
+| `Sdcb.SimdPaddleOCR.Models.EnglishV5` | [![NuGet](https://img.shields.io/nuget/v/Sdcb.SimdPaddleOCR.Models.EnglishV5.svg)](https://www.nuget.org/packages/Sdcb.SimdPaddleOCR.Models.EnglishV5) | PP-OCRv5 English recognition |
 
 Each `IPaddleOcrModelProvider` exposes `Name`, `Kind`, `Format`, language and version metadata, plus `OpenRead()` / `OpenReadAsync()`. A full OCR set is a `PaddleOcrModelBundle` (DET, REC, dictionary, and optional CLS). The current language code is `zh`. The 3.0 preview packages (layout, tables, unwarping, seals, PP-OCRv5 languages) do not implement `IPaddleOcrModelProvider`; they expose `Stream` entry points such as `OpenRead()`, see [3.0 document understanding and multilingual recognition](#30-document-understanding-and-multilingual-recognition-preview). Individual models can also be consumed by other inference implementations, for example `ChineseV6TinyModel.Detection.OpenReadAsync()`. `PaddleOcrDetector`, `PaddleOcrClassifier`, `PaddleOcrRecognizer`, `PaddleOcrDocumentOrientationClassifier`, and `PaddleOcrAll` all accept Stream load entry points; after parsing they do not keep the full raw ONNX bytes.
 
