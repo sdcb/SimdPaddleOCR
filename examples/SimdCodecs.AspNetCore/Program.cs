@@ -476,7 +476,7 @@ static async Task<IResult> RunFullOcrAsync(
                     ? rotatedRent.AsSpan(0, checked(ocrStride * ocrHeight))
                     : image.Pixels;
                 PaddleOcrResult result = upload.Characters
-                    ? ocr.Run(ocrPixels, ocrWidth, ocrHeight, returnCtcAlignment: true, ocrStride, ImagePixelFormat.Bgr24)
+                    ? ocr.Run(ocrPixels, ocrWidth, ocrHeight, ocrStride, ImagePixelFormat.Bgr24, new PaddleOcrRunOptions { ReturnCtcAlignment = true })
                     : ocr.Run(ocrPixels, ocrWidth, ocrHeight, ocrStride, ImagePixelFormat.Bgr24);
                 double ocrMs = ocrWatch.Elapsed.TotalMilliseconds;
                 total.Stop();
@@ -684,7 +684,7 @@ static async Task<IResult> RecognizeTextLineAsync(
                 ? (await engine.GetAsync(model)).Recognizer
                 : extensions.GetRecognizer(language);
             PaddleOcrRecognitionResult result = upload.Characters
-                ? recognizer.Recognize(image.Pixels, image.Width, image.Height, returnCtcAlignment: true, image.Stride, ImagePixelFormat.Bgr24)
+                ? recognizer.Recognize(image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24, new PaddleOcrRunOptions { ReturnCtcAlignment = true })
                 : recognizer.Recognize(image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24);
             double inferenceMs = stage.Elapsed.TotalMilliseconds;
             total.Stop();

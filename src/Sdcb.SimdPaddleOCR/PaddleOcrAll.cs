@@ -171,30 +171,26 @@ public sealed class PaddleOcrAll : IDisposable
 
     /// <summary>
     /// Underlying text recognizer owned by this pipeline. Thread-safe for standalone
-    /// <see cref="PaddleOcrRecognizer.Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat)"/>
+    /// <see cref="PaddleOcrRecognizer.Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>
     /// calls; do not dispose separately.
     /// </summary>
     public PaddleOcrRecognizer Recognizer => _disposed ? throw new ObjectDisposedException(nameof(PaddleOcrAll)) : _recognizer;
 
-    /// <summary>Runs DET, perspective crop, optional CLS and CTC REC.</summary>
-    public PaddleOcrResult Run(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
-        int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
-        => Run(source, sourceWidth, sourceHeight, returnCtcAlignment: false, sourceStride, format);
-
     /// <summary>
-    /// Same as <see cref="Run(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat)"/>.
-    /// <paramref name="returnCtcAlignment"/> asks this call's greedy decode to
-    /// keep one <see cref="PaddleOcrCtcSpan"/> per emitted token. It does not
-    /// change the graph, the session, or the tensor shape. False leaves
-    /// <see cref="PaddleOcrLine.CtcSpans"/> null and allocates no span array.
+    /// Runs DET, perspective crop, optional CLS and CTC REC. <paramref name="options"/> can keep the CTC
+    /// alignment (<see cref="PaddleOcrRunOptions.ReturnCtcAlignment"/>) or override the recognizer's
+    /// character filter for this call (<see cref="PaddleOcrRunOptions.CharacterFilter"/>).
     /// </summary>
     public PaddleOcrResult Run(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
-        bool returnCtcAlignment, int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
+        int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24, PaddleOcrRunOptions? options = null)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(PaddleOcrAll));
         sourceStride = ImagePixels.ResolveStride(sourceWidth, sourceStride, format);
-        bool spaceGap = _options.SpaceGapRatio > 0;
-        bool captureCtc = returnCtcAlignment || spaceGap;
+        CtcDecodeRequest request = _recognizer.ResolveRequest(options);
+        bool returnCtcAlignment = request.Capture;
+        // a filter without the space token keeps spaces out of the text, word-gap spaces included
+        bool spaceGap = _options.SpaceGapRatio > 0 && (request.Filter?.AllowsSpace ?? true);
+        CtcDecodeRequest captureCtc = new(returnCtcAlignment || spaceGap, request.Filter);
         long stageStart = s_profileEnabled ? Stopwatch.GetTimestamp() : 0;
         PaddleOcrDetectionResult detection = _detector.Detect(source, sourceWidth, sourceHeight, sourceStride, format);
         if (s_profileEnabled) AddProfile(0, stageStart);
@@ -440,7 +436,7 @@ public sealed class PaddleOcrAll : IDisposable
     // is per-batch-element independent, so texts match the per-line path.
     private void ProcessLinesBatched(int count, int workerCount, int maxBatch, byte[] cropBuffer,
         int[] offsets, int[] bytes, int[] widths, int[] heights, PaddleOcrDetectionBox[] boxes,
-        PaddleOcrLine[] lines, bool returnCtcAlignment)
+        PaddleOcrLine[] lines, CtcDecodeRequest request)
     {
         uint[] labels = PooledArrays.Rent<uint>(count);
         float[] clsScores = PooledArrays.Rent<float>(count);
@@ -515,7 +511,7 @@ public sealed class PaddleOcrAll : IDisposable
             long recStart = s_profileEnabled ? Stopwatch.GetTimestamp() : 0;
             if (_recGpu && _recognizer.GpuRecAlive
                 && _recognizer.TryRecognizeUnitsBatched(cropBuffer, offsets, bytes, widths, heights,
-                    units, recWidths, recResults, _gpuCtcIntraOpThreads, _cropWorkers, returnCtcAlignment))
+                    units, recWidths, recResults, _gpuCtcIntraOpThreads, _cropWorkers, request))
             {
                 if (s_profileEnabled) AddProfile(4, recStart);
             }
@@ -523,7 +519,7 @@ public sealed class PaddleOcrAll : IDisposable
             {
                 foreach (int[] unit in units)
                     RecognizeUnit(unit, unitIntraOp, cropBuffer, offsets, bytes, widths, heights, recWidths,
-                        recResults, returnCtcAlignment);
+                        recResults, request);
             }
             else
             {
@@ -531,7 +527,7 @@ public sealed class PaddleOcrAll : IDisposable
                 {
                     for (int u = worker; u < units.Count; u += workerCount)
                         RecognizeUnit(units[u], unitIntraOp, cropBuffer, offsets, bytes, widths, heights,
-                            recWidths, recResults, returnCtcAlignment);
+                            recWidths, recResults, request);
                 });
             }
 
@@ -551,11 +547,11 @@ public sealed class PaddleOcrAll : IDisposable
 
     private void RecognizeUnit(int[] unit, int intraOpThreads, byte[] cropBuffer, int[] offsets, int[] bytes,
         int[] widths, int[] heights, int[] recWidths, PaddleOcrRecognitionResult[] recResults,
-        bool returnCtcAlignment)
+        CtcDecodeRequest request)
     {
         long recStart = s_profileEnabled ? Stopwatch.GetTimestamp() : 0;
         _recognizer.RecognizeBatch(cropBuffer, offsets, bytes, widths, heights, unit,
-            recWidths[unit[0]], recResults, intraOpThreads, returnCtcAlignment);
+            recWidths[unit[0]], recResults, intraOpThreads, request);
         if (s_profileEnabled) AddProfile(4, recStart);
     }
 
@@ -650,19 +646,19 @@ public sealed class PaddleOcrAll : IDisposable
 
     private void ProcessRange(int first, int count, int stride, int worker, int recIntraOp, byte[] cropBuffer,
         int[] offsets, int[] bytes, int[] widths, int[] heights, PaddleOcrDetectionBox[] boxes,
-        PaddleOcrLine[] lines, bool returnCtcAlignment)
+        PaddleOcrLine[] lines, CtcDecodeRequest request)
     {
         PaddleOcrClassifier? classifier = _classifier;
         PaddleOcrRecognizer recognizer = _recognizer;
         for (int i = first; i < count; i += stride)
             ProcessOne(i, classifier, recognizer, recIntraOp, cropBuffer, offsets, bytes, widths, heights,
-                boxes, lines, returnCtcAlignment);
+                boxes, lines, request);
     }
 
     private void ProcessOne(int i, PaddleOcrClassifier? classifier, PaddleOcrRecognizer recognizer,
         int recIntraOp, byte[] cropBuffer,
         int[] offsets, int[] bytes, int[] widths, int[] heights, PaddleOcrDetectionBox[] boxes,
-        PaddleOcrLine[] lines, bool returnCtcAlignment)
+        PaddleOcrLine[] lines, CtcDecodeRequest request)
     {
         ReadOnlySpan<byte> crop = cropBuffer.AsSpan(offsets[i], bytes[i]);
         uint label = 0;
@@ -683,7 +679,7 @@ public sealed class PaddleOcrAll : IDisposable
         }
         long recStart = s_profileEnabled ? Stopwatch.GetTimestamp() : 0;
         PaddleOcrRecognitionResult recognition = recognizer.Recognize(crop, widths[i], heights[i],
-            0, ImagePixelFormat.Bgr24, recIntraOp, returnCtcAlignment);
+            0, ImagePixelFormat.Bgr24, recIntraOp, request);
         if (s_profileEnabled) AddProfile(4, recStart);
         lines[i] = MakeLine(boxes[i], recognition, clsScore, label, rotation);
     }

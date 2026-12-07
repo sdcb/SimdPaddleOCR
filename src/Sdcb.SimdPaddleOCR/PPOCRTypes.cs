@@ -116,6 +116,12 @@ public sealed class PaddleOcrRecognizerOptions
     /// order only for dictionaries with right-to-left letters (e.g. the PP-OCRv5 Arabic model).
     /// </summary>
     public PaddleOcrBidiMode Bidi { get; init; } = PaddleOcrBidiMode.Auto;
+    /// <summary>
+    /// Default character filter of every call (null: no filter), e.g. <see cref="PaddleOcrCharacterFilter.Digits"/>.
+    /// A call can override it with <see cref="PaddleOcrRunOptions.CharacterFilter"/>. Scores are renormalized over
+    /// the allowed classes; see <see cref="PaddleOcrCharacterFilter"/>.
+    /// </summary>
+    public PaddleOcrCharacterFilter? CharacterFilter { get; init; }
 }
 
 /// <summary>
@@ -244,7 +250,7 @@ public readonly record struct PaddleOcrRecognitionResult(string Text, float Scor
     /// One <see cref="PaddleOcrCtcSpan"/> per emitted token, in visual (left-to-right) order; for
     /// right-to-left text reordered by <see cref="PaddleOcrBidiMode.VisualToLogical"/> this differs from
     /// the order of <see cref="Text"/>.
-    /// Null when this call did not pass <c>returnCtcAlignment: true</c>.
+    /// Null when this call did not pass <see cref="PaddleOcrRunOptions.ReturnCtcAlignment"/>.
     /// An empty array means alignment was captured and the line emitted nothing.
     /// </summary>
     public PaddleOcrCtcSpan[]? CtcSpans { get; init; }
@@ -280,7 +286,7 @@ public sealed class PaddleOcrLine
     public required uint EmittedCount { get; init; }
     /// <summary>
     /// CTC emissions for this line. Null unless this call passed
-    /// <c>returnCtcAlignment: true</c>.
+    /// <see cref="PaddleOcrRunOptions.ReturnCtcAlignment"/>.
     /// </summary>
     public PaddleOcrCtcSpan[]? CtcSpans { get; init; }
     /// <summary>Recognizer content width. See <see cref="PaddleOcrRecognitionResult.ResizedWidth"/>.</summary>
@@ -292,8 +298,8 @@ public sealed class PaddleOcrLine
 
     /// <summary>
     /// Maps <see cref="CtcSpans"/> onto <see cref="Box"/>. Blank gaps between
-    /// spans are split at their midpoint. Requires <c>returnCtcAlignment: true</c>
-    /// on the <see cref="PaddleOcrAll.Run"/> or <see cref="PaddleOcrRecognizer.Recognize"/>
+    /// spans are split at their midpoint. Requires <see cref="PaddleOcrRunOptions.ReturnCtcAlignment"/>
+    /// on the <see cref="PaddleOcrAll.Run"/> or <see cref="PaddleOcrRecognizer.Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>
     /// call that produced this line.
     /// </summary>
     public PaddleOcrCharacterBox[] EstimateCharacterBoxes() => PaddleOcrCharacterBoxes.Estimate(this);

@@ -28,7 +28,7 @@ public static class PaddleOcrCharacterBoxes
     {
         if (spans is null)
             throw new InvalidOperationException(
-                "CTC alignment was not captured. Pass returnCtcAlignment: true to Run or Recognize.");
+                "CTC alignment was not captured. Pass PaddleOcrRunOptions { ReturnCtcAlignment = true } to Run or Recognize.");
         return PPOCRCrop.EstimateCharacterBoxes(lineBox, spans, timeSteps, contentWidth, tensorWidth,
             appliedRotationDegrees);
     }

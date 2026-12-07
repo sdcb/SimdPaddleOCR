@@ -30,6 +30,9 @@ if (args[0] == "--doc-ori")
 if (args[0] == "--v3")
     return V3Smoke.Run(args.Skip(1).ToArray());
 
+if (args[0] == "--filter-eval")
+    return FilterEval.Run(args.Skip(1).ToArray());
+
 if (args[0] == "--benchmark-v3")
     return V3Smoke.Benchmark(args.Skip(1).ToArray());
 

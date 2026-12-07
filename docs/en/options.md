@@ -68,12 +68,44 @@ using var ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default, options);
 
 Multiple images can share one instance, with image concurrency limited by the caller, e.g. `ParallelOptions.MaxDegreeOfParallelism = 2`. Image concurrency and the per-line `LineWorkerCount` are separate dimensions. Fewer threads per call may lower process CPU usage, but may also lower throughput or raise per-image latency; compare after warmup with the same models, image sizes and orientation options, measuring batch throughput and per-image latency separately. The `4/6` above is a starting point for testing, not the best setting for every device.
 
-## Per-character boxes
+## Character white list / black list
 
-Pass `returnCtcAlignment: true` to `Run` and each line carries `CtcSpans`; `EstimateCharacterBoxes()` then returns a quad per character:
+When you know which characters can appear (order numbers, amounts, phone numbers, plates, serial numbers), restrict the output to them. The v6 dictionary is large and look-alike characters get confused (口 / O / 0, 丨 / l / 1 / I, full-width and half-width punctuation); a white list rules these errors out:
 
 ```csharp
-PaddleOcrResult result = ocr.Run(bgr, width, height, returnCtcAlignment: true);
+// per call
+PaddleOcrResult result = ocr.Run(bgr, width, height,
+    options: new() { CharacterFilter = PaddleOcrCharacterFilter.Digits });
+
+// or as the recognizer's default for every call
+using PaddleOcrAll ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default, new PaddleOcrOptions
+{
+    Recognizer = new() { CharacterFilter = new PaddleOcrCharacterFilter(allowed: "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ") },
+});
+```
+
+- `new PaddleOcrCharacterFilter(allowed, blocked)`: a null `allowed` allows everything; `blocked` characters are never emitted; both can be combined. Built-ins: `Digits` (0-9), `PrintableAscii` (U+0020–U+007E) and `None`.
+- A call's `PaddleOcrRunOptions.CharacterFilter` takes precedence over `PaddleOcrRecognizerOptions.CharacterFilter`; pass `PaddleOcrCharacterFilter.None` to turn the default off for one call. `PaddleOcrRecognizer.Recognize` works the same way.
+- Rules: the CTC blank is always kept. A dictionary label is allowed only when every character of it is allowed and none is blocked (multi-character labels such as surrogate pairs or Devanagari clusters included). The space counts as `' '`; when it is not allowed, `SpaceGapRatio` inserts no spaces either.
+- Scores: each character's probability is a softmax over the allowed classes and the blank only, i.e. renormalized as if the other classes were −∞. A filtered score can therefore be high even when the model preferred a character outside the list.
+- Performance: the recognizer caches each filter instance, so reuse one instance and it is prepared once. Lists under 1024 classes compute only the allowed classes and run faster than no filter; larger lists still use the fused kernel on the extracted columns. CPU, Vulkan and Metal agree.
+
+On the 448 ASCII-only lines of the 100 `dataset/` images (CPU; `evaluate.py` scoring restricted to those lines), white list `PrintableAscii`:
+
+| Detection model | v6 recognition | v6 recognition + white list | en_PP-OCRv5 recognition |
+|---|---:|---:|---:|
+| tiny | 406 lines / 301 char errors / 45.9 ms | 410 lines / 246 char errors / 34.0 ms | 398 lines / 255 char errors / 125.2 ms |
+| small | 440 lines / 72 char errors / 106.7 ms | 440 lines / 63 char errors / 98.9 ms | 415 lines / 88 char errors / 140.0 ms |
+| medium | 444 lines / 47 char errors / 489.7 ms | 444 lines / 38 char errors / 478.4 ms | 418 lines / 65 char errors / 297.2 ms |
+
+Each cell: exact lines (of 448), summed character edit distance (of 16445 characters), and end-to-end time per image (5800X CPU, detection included). The white list gets tiny 4 more exact lines and cuts character errors by 12–19% for all three sizes, while running faster; en_PP-OCRv5 does worse than v6 here. The images also hold Chinese lines, which the white list forces to ASCII too (they are not scored), so only set it per page when nothing outside the list can appear; otherwise crop each field and set it on `PaddleOcrRecognizer.Recognize`. Reproduce with `Sdcb.SimdPaddleOCR.Tests --filter-eval --input dataset`.
+
+## Per-character boxes
+
+Pass `PaddleOcrRunOptions { ReturnCtcAlignment = true }` to `Run` and each line carries `CtcSpans`; `EstimateCharacterBoxes()` then returns a quad per character:
+
+```csharp
+PaddleOcrResult result = ocr.Run(bgr, width, height, options: new() { ReturnCtcAlignment = true });
 foreach (PaddleOcrLine line in result.Lines)
     foreach (PaddleOcrCharacterBox ch in line.EstimateCharacterBoxes())
         Console.WriteLine($"{ch.Text} @ ({ch.X1:F0},{ch.Y1:F0})");

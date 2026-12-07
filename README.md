@@ -52,6 +52,15 @@ using PaddleOcrAll ocr = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Defaul
 
 线程设置、本地模型、逐字坐标框见 [模型加载、配置与 GPU](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/options.md)。
 
+### 只识别指定字符
+
+```csharp
+// 只输出数字；也可以用 new PaddleOcrCharacterFilter(allowed: "...", blocked: "...")
+PaddleOcrResult r = ocr.Run(bgr, width, height, options: new() { CharacterFilter = PaddleOcrCharacterFilter.Digits });
+```
+
+白名单、黑名单和分数口径见 [字符白名单](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/options.md#字符白名单--黑名单)。
+
 ### 版面分析 + 逐区域识别
 
 ```csharp
@@ -107,7 +116,7 @@ using PaddleOcrAll ko = PaddleOcrAll.Load(
 | 文档 | 内容 |
 |---|---|
 | [图片输入](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/image-input.md) | 像素格式与 stride，SimdCodecs / SkiaSharp / OpenCvSharp / System.Drawing 接入 |
-| [模型加载、配置与 GPU](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/options.md) | 模型包与本地模型、`PaddleOcrOptions`、GPU 后端与线程预算、逐字坐标框 |
+| [模型加载、配置与 GPU](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/options.md) | 模型包与本地模型、`PaddleOcrOptions`、GPU 后端与线程预算、字符白名单、逐字坐标框 |
 | [文档理解](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/document.md) | 方向校正、版面分析与区域矫正、表格、文档展平、印章 |
 | [多语种识别](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/multilingual.md) | 11 个 PP-OCRv5 语种包、从右往左文字 |
 | [平台与后端](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/platforms.md) | 支持范围、各模型的后端支持、GPU 常见问题、性能复现 |

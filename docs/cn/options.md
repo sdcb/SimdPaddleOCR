@@ -68,12 +68,44 @@ using var ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default, options);
 
 多张图片可共享同一实例，由调用端限制图片并发，例如 `ParallelOptions.MaxDegreeOfParallelism = 2`。图片并发与文本行 `LineWorkerCount` 是不同维度。降低每次调用的线程数可能降低进程 CPU，也可能降低吞吐或增加单张延迟；应在相同模型、图片尺寸和方向分类选项下预热后比较，分别观察批量吞吐与单张延迟。上例的 `4/6` 只是测试起点，不是所有设备的最优参数。
 
-## 逐字坐标框
+## 字符白名单 / 黑名单
 
-`Run` 传 `returnCtcAlignment: true` 后，每行会带上 `CtcSpans`，调 `EstimateCharacterBoxes()` 得到逐字符四边形坐标：
+事先知道只会出现某一类字符（单号、金额、电话、车牌、序列号）时，可以只允许输出指定的字符。v6 字典很大，形状相近的字符会互相混淆（口 / O / 0、丨 / l / 1 / I、全角和半角标点），白名单能直接排除这类错误：
 
 ```csharp
-PaddleOcrResult result = ocr.Run(bgr, width, height, returnCtcAlignment: true);
+// 每次调用指定
+PaddleOcrResult result = ocr.Run(bgr, width, height,
+    options: new() { CharacterFilter = PaddleOcrCharacterFilter.Digits });
+
+// 或者作为识别器的默认值，每次调用都生效
+using PaddleOcrAll ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default, new PaddleOcrOptions
+{
+    Recognizer = new() { CharacterFilter = new PaddleOcrCharacterFilter(allowed: "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ") },
+});
+```
+
+- `new PaddleOcrCharacterFilter(allowed, blocked)`：`allowed` 为 null 表示不限制，`blocked` 是永远不输出的字符，两者可以同时用。内置 `Digits`（0-9）、`PrintableAscii`（U+0020–U+007E）和 `None`。
+- 每次调用的 `PaddleOcrRunOptions.CharacterFilter` 优先于 `PaddleOcrRecognizerOptions.CharacterFilter`；传 `PaddleOcrCharacterFilter.None` 可以在这一次调用里取消默认值。`PaddleOcrRecognizer.Recognize` 用法相同。
+- 规则：CTC 的 blank 永远保留。一个字典标签只有每个字符都被允许、且没有字符被屏蔽时才允许（代理对、天城文字符簇这种多字符标签也一样）。空格按 `' '` 判断；空格不被允许时，`SpaceGapRatio` 也不会插入空格。
+- 分数：每个字的概率只在允许的类别（含 blank）里做 softmax，即把其余类别当成 −∞ 重新归一化。所以模型本来更倾向白名单外的字时，过滤后的分数仍可能很高。
+- 性能：过滤器在识别器里按实例缓存，复用同一个实例就只准备一次。白名单小于 1024 个类别时只计算允许的类别，比不过滤还快；更大的白名单抽出对应的列后仍走融合内核。CPU、Vulkan、Metal 结果一致。
+
+`dataset/` 100 张图里标注为纯 ASCII 的 448 行（CPU，按 `evaluate.py` 口径只统计这些行），白名单用 `PrintableAscii`：
+
+| 检测模型 | v6 识别 | v6 识别 + 白名单 | en_PP-OCRv5 识别 |
+|---|---:|---:|---:|
+| tiny | 406 行 / 301 字错 / 45.9 ms | 410 行 / 246 字错 / 34.0 ms | 398 行 / 255 字错 / 125.2 ms |
+| small | 440 行 / 72 字错 / 106.7 ms | 440 行 / 63 字错 / 98.9 ms | 415 行 / 88 字错 / 140.0 ms |
+| medium | 444 行 / 47 字错 / 489.7 ms | 444 行 / 38 字错 / 478.4 ms | 418 行 / 65 字错 / 297.2 ms |
+
+每格依次是：精确匹配行数（共 448）、字符编辑距离之和（共 16445 字）、每张图端到端耗时（5800X CPU，含检测）。白名单让 tiny 多对 4 行、三档的字符错误少 12%～19%，同时更快；en_PP-OCRv5 在这组数据上不如 v6。注意这些图里还有中文行，白名单把它们也限制成了 ASCII（不计分），所以只有确定整张图都不含白名单外的字符时才适合按页设置；否则按字段裁剪后用 `PaddleOcrRecognizer.Recognize` 单独设置。复现：`Sdcb.SimdPaddleOCR.Tests --filter-eval --input dataset`。
+
+## 逐字坐标框
+
+`Run` 传 `PaddleOcrRunOptions { ReturnCtcAlignment = true }` 后，每行会带上 `CtcSpans`，调 `EstimateCharacterBoxes()` 得到逐字符四边形坐标：
+
+```csharp
+PaddleOcrResult result = ocr.Run(bgr, width, height, options: new() { ReturnCtcAlignment = true });
 foreach (PaddleOcrLine line in result.Lines)
     foreach (PaddleOcrCharacterBox ch in line.EstimateCharacterBoxes())
         Console.WriteLine($"{ch.Text} @ ({ch.X1:F0},{ch.Y1:F0})");

@@ -7,7 +7,7 @@ public class CharacterBoxTests
     {
         PaddleOcrLine line = Line(Axis(200, 40), null, 8, 8, 8);
         InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => line.EstimateCharacterBoxes());
-        Assert.Contains("returnCtcAlignment", ex.Message);
+        Assert.Contains("ReturnCtcAlignment", ex.Message);
     }
 
     [Fact]

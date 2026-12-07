@@ -42,7 +42,7 @@ public class CtcProjectionScoreTests
         ];
         for (int i = 0; i < crops.Length; i++)
         {
-            var line = recognizer.Recognize(crops[i], Width, Height, returnCtcAlignment: true);
+            var line = recognizer.Recognize(crops[i], Width, Height, options: new() { ReturnCtcAlignment = true });
             CheckLine(line, expected[i], commonShift);
         }
 
@@ -51,7 +51,7 @@ public class CtcProjectionScoreTests
         var batch = new PaddleOcrRecognitionResult[crops.Length];
         recognizer.RecognizeBatch(buffer, [0, size, 2 * size], [size, size, size],
             [Width, Width, Width], [Height, Height, Height], [0, 1, 2], Width,
-            batch, intraOpThreads: 2, returnCtcAlignment: true);
+            batch, intraOpThreads: 2, request: new CtcDecodeRequest(true, null));
         for (int i = 0; i < batch.Length; i++)
             CheckLine(batch[i], expected[i], commonShift);
     }

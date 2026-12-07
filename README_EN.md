@@ -52,6 +52,15 @@ using PaddleOcrAll ocr = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Defaul
 
 Threads, local models and per-character boxes are in [Model loading, options and GPU](docs/en/options.md).
 
+### Only some characters
+
+```csharp
+// digits only; or new PaddleOcrCharacterFilter(allowed: "...", blocked: "...")
+PaddleOcrResult r = ocr.Run(bgr, width, height, options: new() { CharacterFilter = PaddleOcrCharacterFilter.Digits });
+```
+
+White lists, black lists and how scores are computed: [Character white list](docs/en/options.md#character-white-list--black-list).
+
 ### Layout analysis, then OCR per region
 
 ```csharp
@@ -107,7 +116,7 @@ using PaddleOcrAll ko = PaddleOcrAll.Load(
 | Document | Contents |
 |---|---|
 | [Image input](docs/en/image-input.md) | Pixel formats and stride; SimdCodecs / SkiaSharp / OpenCvSharp / System.Drawing |
-| [Model loading, options and GPU](docs/en/options.md) | Model packages and local models, `PaddleOcrOptions`, GPU backends and thread budgets, per-character boxes |
+| [Model loading, options and GPU](docs/en/options.md) | Model packages and local models, `PaddleOcrOptions`, GPU backends and thread budgets, character white lists, per-character boxes |
 | [Document understanding](docs/en/document.md) | Orientation, layout analysis and region correction, tables, unwarping, seals |
 | [Multilingual recognition](docs/en/multilingual.md) | The 11 PP-OCRv5 language packages, right-to-left scripts |
 | [Platforms and backends](docs/en/platforms.md) | Support matrix, backend support per model, GPU FAQ, reproducing performance |
