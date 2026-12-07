@@ -246,42 +246,11 @@ internal static class Polygons
         double sum = 0;
         long count = 0;
         List<double> xs = new();
-        int n = poly.Length;
         bool[] seen = new bool[xmax - xmin + 1];
         for (int y = ymin; y <= ymax; y++)
         {
-            // scanline at the pixel row; edges are inclusive like cv2.fillPoly's
-            xs.Clear();
-            for (int i = 0; i < n; i++)
-            {
-                IntPoint a = poly[i], b = poly[(i + 1) % n];
-                if (a.Y == b.Y) continue;
-                if ((y >= Math.Min(a.Y, b.Y)) && (y < Math.Max(a.Y, b.Y)))
-                    xs.Add(a.X + (double)(y - a.Y) * (b.X - a.X) / (b.Y - a.Y));
-            }
-            xs.Sort();
             int row = y * width;
-            Array.Clear(seen, 0, seen.Length);
-            for (int k = 0; k + 1 < xs.Count; k += 2)
-            {
-                int x0 = Math.Max(xmin, (int)Math.Round(xs[k])), x1 = Math.Min(xmax, (int)Math.Round(xs[k + 1]));
-                for (int x = x0; x <= x1; x++) seen[x - xmin] = true;
-            }
-            // boundary pixels (the polygon outline) are filled too
-            for (int i = 0; i < n; i++)
-            {
-                IntPoint a = poly[i], b = poly[(i + 1) % n];
-                if (y < Math.Min(a.Y, b.Y) || y > Math.Max(a.Y, b.Y)) continue;
-                if (a.Y == b.Y)
-                {
-                    for (int x = Math.Max(xmin, Math.Min(a.X, b.X)); x <= Math.Min(xmax, Math.Max(a.X, b.X)); x++) seen[x - xmin] = true;
-                }
-                else
-                {
-                    int x = (int)Math.Round(a.X + (double)(y - a.Y) * (b.X - a.X) / (b.Y - a.Y));
-                    if (x >= xmin && x <= xmax) seen[x - xmin] = true;
-                }
-            }
+            ScanRow(poly, y, xmin, xmax, seen, xs);
             for (int x = xmin; x <= xmax; x++)
             {
                 if (!seen[x - xmin]) continue;
@@ -290,6 +259,193 @@ internal static class Polygons
             }
         }
         return count == 0 ? 0 : (float)(sum / count);
+    }
+
+    /// <summary>
+    /// <c>cv2.fillPoly(mask, [poly], 1)</c> (8-connected, no shift) onto a <paramref name="width"/> x
+    /// <paramref name="height"/> mask, ported from OpenCV 4.10 <c>drawing.cpp</c> (the version PaddleX
+    /// runs with): the outline drawn with <c>Line</c>, then the scanline fill of
+    /// <c>FillEdgeCollection</c>, both in OpenCV's 16.16 fixed point. true = covered.
+    /// </summary>
+    public static bool[] FillMask(ReadOnlySpan<IntPoint> poly, int width, int height)
+    {
+        const int Shift = 16;
+        const long Half = 1L << (Shift - 1);
+        bool[] mask = new bool[checked(width * height)];
+        int n = poly.Length;
+        if (n == 0 || width <= 0 || height <= 0) return mask;
+
+        // CollectPolyEdges
+        var edges = new List<(int Y0, int Y1, long X, long Dx)>(n);
+        IntPoint p0 = poly[n - 1];
+        for (int i = 0; i < n; p0 = poly[i], i++)
+        {
+            IntPoint p1 = poly[i];
+            long t0x = p0.X, t0y = p0.Y, t1x = p1.X, t1y = p1.Y;
+            DrawLine(mask, width, height, t0x, t0y, t1x, t1y);
+            long c0x = ((long)p0.X << Shift) + Half, c0y = p0.Y, c1x = ((long)p1.X << Shift) + Half, c1y = p1.Y;
+            if ((ulong)t0x >= (ulong)width || (ulong)t1x >= (ulong)width || (ulong)t0y >= (ulong)height || (ulong)t1y >= (ulong)height)
+            {
+                // the clipped endpoints make a more accurate edge (and, in 4.10, lose the half-pixel offset)
+                c0x = (long)p0.X << Shift; c1x = (long)p1.X << Shift;
+                ClipLine(width, height, ref t0x, ref t0y, ref t1x, ref t1y);
+                t0x = (int)t0x; t0y = (int)t0y; t1x = (int)t1x; t1y = (int)t1y;
+                if (t0y != t1y)
+                {
+                    c0y = t0y; c1y = t1y;
+                    c0x = t0x << Shift; c1x = t1x << Shift;
+                }
+            }
+            if (p0.Y == p1.Y) continue;
+            long dx = (c1x - c0x) / (c1y - c0y);
+            edges.Add(p0.Y < p1.Y
+                ? (p0.Y, p1.Y, c0x + (p0.Y - c0y) * dx, dx)
+                : (p1.Y, p0.Y, c1x + (p1.Y - c1y) * dx, dx));
+        }
+
+        // FillEdgeCollection (delta 0 for non-antialiased lines in 4.10): span floor(left)..floor(right)
+        if (edges.Count < 2) return mask;
+        int yMin = int.MaxValue, yMax = int.MinValue;
+        long xMin = long.MaxValue, xMax = long.MinValue;
+        foreach (var e in edges)
+        {
+            long xEnd = e.X + (e.Y1 - e.Y0) * e.Dx;
+            yMin = Math.Min(yMin, e.Y0); yMax = Math.Max(yMax, e.Y1);
+            xMin = Math.Min(xMin, Math.Min(e.X, xEnd)); xMax = Math.Max(xMax, Math.Max(e.X, xEnd));
+        }
+        if (yMax < 0 || yMin >= height || xMax < 0 || xMin >= ((long)width << Shift)) return mask;
+        yMax = Math.Min(yMax, height);
+        List<long> xs = new(edges.Count);
+        for (int y = Math.Max(yMin, 0); y < yMax; y++)
+        {
+            xs.Clear();
+            foreach (var e in edges)
+                if (e.Y0 <= y && y < e.Y1) xs.Add(e.X + (y - e.Y0) * e.Dx);
+            xs.Sort();
+            for (int k = 0; k + 1 < xs.Count; k += 2)
+            {
+                long x1 = xs[k] >> Shift, x2 = xs[k + 1] >> Shift;
+                if (x1 >= width || x2 < 0) continue;
+                x1 = Math.Max(x1, 0); x2 = Math.Min(x2, width - 1);
+                for (long x = x1; x <= x2; x++) mask[y * width + x] = true;
+            }
+        }
+        return mask;
+    }
+
+    // cv::Line via LineIterator (8-connected, left to right, clipped to the image)
+    private static void DrawLine(bool[] mask, int width, int height, long x1, long y1, long x2, long y2)
+    {
+        if ((ulong)x1 >= (ulong)width || (ulong)x2 >= (ulong)width || (ulong)y1 >= (ulong)height || (ulong)y2 >= (ulong)height)
+        {
+            if (!ClipLine(width, height, ref x1, ref y1, ref x2, ref y2)) return;
+            x1 = (int)x1; y1 = (int)y1; x2 = (int)x2; y2 = (int)y2;
+        }
+        long dx = x2 - x1, dy = y2 - y1, deltaX = 1, deltaY = 1;
+        if (dx < 0)
+        {
+            dx = -dx; dy = -dy;
+            x1 = x2; y1 = y2;
+        }
+        if (dy < 0) { dy = -dy; deltaY = -1; }
+        bool vert = dy > dx;
+        if (vert) { (dx, dy) = (dy, dx); (deltaX, deltaY) = (deltaY, deltaX); }
+        long err = dx - (dy + dy), plusDelta = dx + dx, minusDelta = -(dy + dy);
+        // per step: always move along the major axis, and along the minor one when err < 0
+        long minorX = vert ? deltaY : 0, minorY = vert ? 0 : deltaY, majorX = vert ? 0 : deltaX, majorY = vert ? deltaX : 0;
+        long x = x1, y = y1;
+        for (long i = 0, count = dx + 1; i < count; i++)
+        {
+            mask[y * width + x] = true;
+            bool minor = err < 0;
+            err += minusDelta + (minor ? plusDelta : 0);
+            x += majorX + (minor ? minorX : 0);
+            y += majorY + (minor ? minorY : 0);
+        }
+    }
+
+    // cv::clipLine(Size2l, ...): moves the endpoints onto the image; false when the line misses it
+    private static bool ClipLine(long width, long height, ref long x1, ref long y1, ref long x2, ref long y2)
+    {
+        long right = width - 1, bottom = height - 1;
+        int c1 = (x1 < 0 ? 1 : 0) + (x1 > right ? 2 : 0) + (y1 < 0 ? 4 : 0) + (y1 > bottom ? 8 : 0);
+        int c2 = (x2 < 0 ? 1 : 0) + (x2 > right ? 2 : 0) + (y2 < 0 ? 4 : 0) + (y2 > bottom ? 8 : 0);
+        if ((c1 & c2) == 0 && (c1 | c2) != 0)
+        {
+            long a;
+            if ((c1 & 12) != 0)
+            {
+                a = c1 < 8 ? 0 : bottom;
+                x1 += (long)((double)(a - y1) * (x2 - x1) / (y2 - y1));
+                y1 = a;
+                c1 = (x1 < 0 ? 1 : 0) + (x1 > right ? 2 : 0);
+            }
+            if ((c2 & 12) != 0)
+            {
+                a = c2 < 8 ? 0 : bottom;
+                x2 += (long)((double)(a - y2) * (x2 - x1) / (y2 - y1));
+                y2 = a;
+                c2 = (x2 < 0 ? 1 : 0) + (x2 > right ? 2 : 0);
+            }
+            if ((c1 & c2) == 0 && (c1 | c2) != 0)
+            {
+                if (c1 != 0)
+                {
+                    a = c1 == 1 ? 0 : right;
+                    y1 += (long)((double)(a - x1) * (y2 - y1) / (x2 - x1));
+                    x1 = a;
+                    c1 = 0;
+                }
+                if (c2 != 0)
+                {
+                    a = c2 == 1 ? 0 : right;
+                    y2 += (long)((double)(a - x2) * (y2 - y1) / (x2 - x1));
+                    x2 = a;
+                    c2 = 0;
+                }
+            }
+        }
+        return (c1 | c2) == 0;
+    }
+
+    /// <summary>
+    /// Pixels <paramref name="xmin"/>..<paramref name="xmax"/> of row <paramref name="y"/> covered by the
+    /// polygon (into <c>seen[x - xmin]</c>): the scanline spans plus the outline, inclusive like
+    /// <c>cv2.fillPoly</c>.
+    /// </summary>
+    private static void ScanRow(ReadOnlySpan<IntPoint> poly, int y, int xmin, int xmax, bool[] seen, List<double> xs)
+    {
+        int n = poly.Length;
+        xs.Clear();
+        for (int i = 0; i < n; i++)
+        {
+            IntPoint a = poly[i], b = poly[(i + 1) % n];
+            if (a.Y == b.Y) continue;
+            if ((y >= Math.Min(a.Y, b.Y)) && (y < Math.Max(a.Y, b.Y)))
+                xs.Add(a.X + (double)(y - a.Y) * (b.X - a.X) / (b.Y - a.Y));
+        }
+        xs.Sort();
+        Array.Clear(seen, 0, xmax - xmin + 1);
+        for (int k = 0; k + 1 < xs.Count; k += 2)
+        {
+            int x0 = Math.Max(xmin, (int)Math.Round(xs[k])), x1 = Math.Min(xmax, (int)Math.Round(xs[k + 1]));
+            for (int x = x0; x <= x1; x++) seen[x - xmin] = true;
+        }
+        // boundary pixels (the polygon outline) are filled too
+        for (int i = 0; i < n; i++)
+        {
+            IntPoint a = poly[i], b = poly[(i + 1) % n];
+            if (y < Math.Min(a.Y, b.Y) || y > Math.Max(a.Y, b.Y)) continue;
+            if (a.Y == b.Y)
+            {
+                for (int x = Math.Max(xmin, Math.Min(a.X, b.X)); x <= Math.Min(xmax, Math.Max(a.X, b.X)); x++) seen[x - xmin] = true;
+            }
+            else
+            {
+                int x = (int)Math.Round(a.X + (double)(y - a.Y) * (b.X - a.X) / (b.Y - a.Y));
+                if (x >= xmin && x <= xmax) seen[x - xmin] = true;
+            }
+        }
     }
 
     /// <summary>

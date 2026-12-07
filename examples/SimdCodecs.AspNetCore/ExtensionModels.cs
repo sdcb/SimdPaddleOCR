@@ -3,7 +3,7 @@ using Sdcb.SimdPaddleOCR;
 using Sdcb.SimdPaddleOCR.Models.ArabicV5;
 using Sdcb.SimdPaddleOCR.Models.CyrillicV5;
 using Sdcb.SimdPaddleOCR.Models.DevanagariV5;
-using Sdcb.SimdPaddleOCR.Models.DocLayoutV3;
+using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
 using Sdcb.SimdPaddleOCR.Models.DocumentUnwarping;
 using Sdcb.SimdPaddleOCR.Models.EastSlavicV5;
 using Sdcb.SimdPaddleOCR.Models.EnglishV5;
@@ -59,12 +59,12 @@ public sealed class ExtensionModels : IDisposable
         _options = options;
         _layout = Create(() =>
         {
-            using Stream s = DocLayoutV3Model.OpenRead();
+            using Stream s = DocLayoutV4Model.OpenRead();
             return new PaddleOcrLayoutDetector(s, new PaddleOcrLayoutDetectorOptions
             {
                 Backend = options.Backend,
                 MaxImagePixels = options.MaxImagePixels,
-                Labels = DocLayoutV3Model.Labels,
+                Labels = DocLayoutV4Model.Labels,
             });
         });
         _tableClassifier = Create(() =>

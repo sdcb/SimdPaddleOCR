@@ -44,7 +44,7 @@ builder.Services.AddOpenApi(options =>
             Description = "纯 C# PP-OCRv6 HTTP 识别服务（基于 Sdcb.SimdPaddleOCR + Sdcb.SimdCodecs）。" +
                 "内置 tiny / small / medium 三个中文模型与整页四向文档方向分类模型（PP-LCNet_x1_0_doc_ori），" +
                 "提供完整 OCR、整页方向分类，以及共享模型权重的独立检测 / 文本行分类 / 单行识别接口；" +
-                "3.0 扩展模型（按需加载）：版面分析（PP-DocLayoutV3）、表格识别（PP-LCNet table_cls + SLANet_plus）、" +
+                "3.0 扩展模型（按需加载）：版面分析（PP-DocLayoutV4）、表格识别（PP-LCNet table_cls + SLANet_plus）、" +
                 "文档展平（UVDoc）、印章文字识别（PP-OCRv4_mobile_seal_det）与 11 个 PP-OCRv5 语种识别。" +
                 (string.IsNullOrWhiteSpace(serverOptions.ApiKey)
                     ? string.Empty
@@ -184,8 +184,8 @@ app.MapPost("/api/ocr/layout", AnalyzeLayoutAsync)
     .DisableAntiforgery()
     .WithName("AnalyzeLayout")
     .WithTags("Document")
-    .WithSummary("版面分析（PP-DocLayoutV3）")
-    .WithDescription("把整页文档切成标题、正文、表格、图片、公式、印章等 25 类区域，返回类别、矩形、掩码轮廓和阅读顺序。首次调用加载约 125 MB 模型。")
+    .WithSummary("版面分析（PP-DocLayoutV4）")
+    .WithDescription("把整页文档切成标题、正文、表格、图片、公式、印章等 25 类区域，返回类别、矩形、四边形角点和阅读顺序，以及页面形变（旋转、剪切、透视）和据此规划的区域矫正方式。首次调用加载约 131 MB 模型。")
     .Produces<LayoutResponse>()
     .Produces<OcrError>(StatusCodes.Status400BadRequest)
     .Produces<OcrError>(StatusCodes.Status401Unauthorized)
@@ -247,17 +247,28 @@ static async Task<IResult> AnalyzeLayoutAsync(
         try
         {
             Stopwatch stage = Stopwatch.StartNew();
-            PaddleOcrLayoutRegion[] regions = extensions.Layout.Detect(
+            PaddleOcrLayoutResult page = extensions.Layout.Analyze(
                 image.Pixels, image.Width, image.Height, image.Stride, ImagePixelFormat.Bgr24);
+            var rectifier = new PaddleOcrLayoutRectifier(page.Deformation, image.Width, image.Height);
             double inferenceMs = stage.Elapsed.TotalMilliseconds;
             total.Stop();
+            PaddleOcrPageDeformation d = page.Deformation ?? default;
 
             return Results.Ok(new LayoutResponse(
                 image.Width,
                 image.Height,
-                [.. regions.Select(r => new LayoutRegionDto(
+                [.. page.Regions.Select(r => new LayoutRegionDto(
                     r.Label, r.ClassId, r.Score, [r.X1, r.Y1, r.X2, r.Y2],
                     [.. r.Polygon.Select(p => new[] { p.X, p.Y })], r.Order))],
+                new PageDeformationDto(d.RollDegrees, d.QuadrantConfidence, d.ShearDegrees, d.KeystoneX, d.KeystoneY),
+                new PageCorrectionDto(
+                    rectifier.Kind switch
+                    {
+                        PaddleOcrPageCorrectionKind.QuarterTurn => "quarter_turn",
+                        PaddleOcrPageCorrectionKind.Homography => "homography",
+                        _ => "none",
+                    },
+                    rectifier.QuarterTurns, rectifier.Homography),
                 GetBuildConfiguration(),
                 Elapsed(decodeMs, inferenceMs, total)));
         }

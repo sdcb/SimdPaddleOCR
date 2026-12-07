@@ -184,6 +184,7 @@ public class V3PostprocessTests(ITestOutputHelper output)
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
+    [InlineData(2)]
     public void LayoutV4_PreprocessMatchesPaddleX(int page)
     {
         JsonElement g = Json("layout-v4.json").GetProperty("pages")[page];
@@ -201,6 +202,7 @@ public class V3PostprocessTests(ITestOutputHelper output)
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
+    [InlineData(2)]
     public void LayoutV4_PostprocessMatchesPaddleX(int page)
     {
         JsonElement g = Json("layout-v4.json").GetProperty("pages")[page];
@@ -232,6 +234,97 @@ public class V3PostprocessTests(ITestOutputHelper output)
             Assert.Equal(4, a.Polygon.Length);
             for (int k = 0; k < 4; k++) Assert.True(Vector2.Distance(quad[k], a.Polygon[k]) < 0.01f, $"region {i} corner {k}: {quad[k]} vs {a.Polygon[k]}");
         }
+    }
+
+    internal static PaddleOcrLayoutRegion[] LayoutV4Regions(JsonElement g)
+    {
+        Blob[] raw = ReadBin(g.GetProperty("rawFile").GetString()!);
+        int[] queries = raw[3].Floats!.Select(x => (int)x).ToArray();
+        float[] local = raw[2].Floats!.Select(q => (float)Array.IndexOf(queries, (int)q)).ToArray();
+        int iw = g.GetProperty("imageSize")[0].GetInt32(), ih = g.GetProperty("imageSize")[1].GetInt32();
+        return LayoutPostprocess.RunV4(raw[0].Floats!, raw[0].Shape[0], local,
+            raw[4].Floats!, raw[5].Floats!, queries.Length, iw, ih, LayoutPostprocess.DocLayoutV3Labels, _ => 0.5f);
+    }
+
+    // PaddleOCR-VL's region crops with the page correction on (plan_page_correction + CropByBoxes).
+    // Fed cv2.imread's pixels the crops are bit-exact; the tolerance covers our JPEG decoder only.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void LayoutV4_RectifiedCropsMatchPaddleX(int page)
+    {
+        JsonElement g = Json("layout-v4.json").GetProperty("pages")[page];
+        (byte[] px, int w, int h) = LoadBgr(g.GetProperty("image").GetString()!);
+        float[] warp = g.GetProperty("warp").EnumerateArray().Select(x => x.GetSingle()).ToArray();
+        var rectifier = new PaddleOcrLayoutRectifier(new PaddleOcrPageDeformation(warp[0], warp[1], warp[2], warp[3], warp[4]), w, h);
+
+        JsonElement c = g.GetProperty("correction");
+        switch (c.GetProperty("kind").GetString())
+        {
+            case "none": Assert.Equal(PaddleOcrPageCorrectionKind.None, rectifier.Kind); break;
+            case "rot90":
+                Assert.Equal(PaddleOcrPageCorrectionKind.QuarterTurn, rectifier.Kind);
+                Assert.Equal(c.GetProperty("rot90k").GetInt32(), rectifier.QuarterTurns);
+                break;
+            default:
+                Assert.Equal(PaddleOcrPageCorrectionKind.Homography, rectifier.Kind);
+                double[] e = c.GetProperty("homography").EnumerateArray().SelectMany(r => r.EnumerateArray()).Select(x => x.GetDouble()).ToArray();
+                double[] a = rectifier.Homography!;
+                for (int i = 0; i < 9; i++) Assert.True(Math.Abs(e[i] - a[i]) <= 1e-9 + 1e-6 * Math.Abs(e[i]), $"H[{i}]: {e[i]} vs {a[i]}");
+                break;
+        }
+
+        PaddleOcrLayoutRegion[] regions = LayoutV4Regions(g);
+        Blob[] crops = ReadBin(g.GetProperty("cropsFile").GetString()!);
+        Assert.Equal(crops.Length, regions.Length);
+        double worst = 0;
+        for (int i = 0; i < regions.Length; i++)
+        {
+            PaddleOcrImage crop = rectifier.Crop(px, 0, regions[i]);
+            Blob e = crops[i];
+            Assert.True(e.Shape[0] == crop.Height && e.Shape[1] == crop.Width,
+                $"region {i} {regions[i].Label}: {crop.Width}x{crop.Height}, PaddleX {e.Shape[1]}x{e.Shape[0]}");
+            long sum = 0, off = 0;
+            for (int k = 0; k < crop.Pixels.Length; k++)
+            {
+                int d = Math.Abs(crop.Pixels[k] - e.Bytes![k]);
+                sum += d;
+                if (d > 8) off++;
+            }
+            double mean = (double)sum / crop.Pixels.Length, offRatio = (double)off / crop.Pixels.Length;
+            worst = Math.Max(worst, mean);
+            Assert.True(mean < 0.5 && offRatio < 0.01, $"region {i} {regions[i].Label}: mean {mean:g4}, {offRatio:P2} off by > 8");
+        }
+        output.WriteLine($"{g.GetProperty("image")}: {rectifier.Kind}, {regions.Length} crops, worst mean abs diff {worst:g4}");
+    }
+
+    [Fact]
+    public void LayoutRectifier_GatesAndQuarterTurns()
+    {
+        Assert.Equal(PaddleOcrPageCorrectionKind.None, new PaddleOcrLayoutRectifier(null, 100, 50).Kind);
+        // unsure about the quadrant: nothing
+        Assert.Equal(PaddleOcrPageCorrectionKind.None, new PaddleOcrLayoutRectifier(new(90, 0.5f, 0, 0, 0), 100, 50).Kind);
+        // small residuals: nothing / a quarter turn
+        Assert.Equal(PaddleOcrPageCorrectionKind.None, new PaddleOcrLayoutRectifier(new(1, 0.99f, 1, 0, 0), 100, 50).Kind);
+        var r = new PaddleOcrLayoutRectifier(new(-89, 0.99f, 0, 0, 0), 100, 50);
+        Assert.Equal(PaddleOcrPageCorrectionKind.QuarterTurn, r.Kind);
+        Assert.Equal(1, r.QuarterTurns);
+        Assert.Null(r.Homography);
+        Assert.Equal(PaddleOcrPageCorrectionKind.Homography, new PaddleOcrLayoutRectifier(new(5, 0.99f, 0, 0, 0), 100, 50).Kind);
+        Assert.Equal(PaddleOcrPageCorrectionKind.None, new PaddleOcrLayoutRectifier(new(float.NaN, 0.99f, 0, 0, 0), 100, 50).Kind);
+
+        // np.rot90(k = 1) of a 3x2 crop: counterclockwise
+        byte[] px = new byte[3 * 2 * 3];
+        for (int i = 0; i < 6; i++) px[i * 3] = px[i * 3 + 1] = px[i * 3 + 2] = (byte)(i + 1);
+        PaddleOcrLayoutRegion box = new()
+        {
+            Label = "text", ClassId = 22, Score = 1, X1 = 0, Y1 = 0, X2 = 3, Y2 = 2,
+            Polygon = [new(0, 0), new(3, 0), new(3, 2), new(0, 2)],
+        };
+        PaddleOcrImage turned = new PaddleOcrLayoutRectifier(new(-90, 1, 0, 0, 0), 3, 2).Crop(px, 0, box);
+        Assert.Equal((2, 3), (turned.Width, turned.Height));
+        Assert.Equal(new byte[] { 3, 6, 2, 5, 1, 4 }, Enumerable.Range(0, 6).Select(i => turned.Pixels[i * 3]).ToArray());
     }
 
     [Fact]

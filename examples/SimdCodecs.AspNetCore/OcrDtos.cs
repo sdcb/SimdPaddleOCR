@@ -122,17 +122,31 @@ public sealed record HealthResponse(
 }
 
 public sealed record LayoutRegionDto(
-    [property: Description("区域类别（PP-DocLayoutV3 的 25 类之一，如 text、paragraph_title、table、image、seal）。")] string Label,
+    [property: Description("区域类别（PP-DocLayoutV4 的 25 类之一，如 text、paragraph_title、table、image、seal）。")] string Label,
     [property: Description("类别编号。")] int ClassId,
     [property: Description("置信度（0~1）。")] float Score,
     [property: Description("外接矩形 [x1, y1, x2, y2]（原图像素）。")] int[] Box,
-    [property: Description("由掩码求得的区域轮廓 [[x,y], ...]。")] float[][] Polygon,
+    [property: Description("模型预测的四边形 4 个角点 [[x,y], ...]（左上起顺时针，原图像素，可能略超出图像）。")] float[][] Polygon,
     [property: Description("阅读顺序（从 1 开始）；标题、表格、图片、页眉页脚等不参与排序时为 null。")] int? Order);
+
+public sealed record PageDeformationDto(
+    [property: Description("页面旋转角（度，含 90° 的整数倍）。")] float RollDegrees,
+    [property: Description("象限（90° 倍数）判断的置信度（0~1）；低于 0.9 时不做矫正。")] float QuadrantConfidence,
+    [property: Description("剪切角（度）。")] float ShearDegrees,
+    [property: Description("水平方向透视（梯形）系数。")] float KeystoneX,
+    [property: Description("垂直方向透视（梯形）系数。")] float KeystoneY);
+
+public sealed record PageCorrectionDto(
+    [property: Description("none：直接裁剪；quarter_turn：裁剪后无损旋转 90° 的倍数；homography：每个区域经页面单应矩阵重采样拉正。")] string Kind,
+    [property: Description("quarter_turn 时每个裁剪图逆时针旋转的 90° 次数（1~3），否则为 0。")] int QuarterTurns,
+    [property: Description("homography 时的 3×3 页面单应矩阵（行主序，原图像素到矫正后像素），否则为 null。")] double[]? Homography);
 
 public sealed record LayoutResponse(
     [property: Description("输入图片宽度。")] int Width,
     [property: Description("输入图片高度。")] int Height,
     [property: Description("按阅读顺序排列的区域列表。")] LayoutRegionDto[] Regions,
+    [property: Description("模型估计的页面形变。")] PageDeformationDto Deformation,
+    [property: Description("按形变规划的区域矫正方式（PaddleOCR-VL 的默认阈值）。")] PageCorrectionDto Correction,
     [property: Description("服务编译配置（Release / Debug）。")] string BuildConfiguration,
     [property: Description("各阶段耗时统计（毫秒）。")] StageElapsedMs ElapsedMs);
 

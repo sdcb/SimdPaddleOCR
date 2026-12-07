@@ -5,7 +5,7 @@
 - 纯 C# 零原生依赖（`Sdcb.SimdPaddleOCR` + `Sdcb.SimdCodecs`），基础镜像为 `noble-chiseled`
 - 内置 PP-OCRv6 中文 `tiny` / `small` / `medium` 三个模型（含文本行方向分类 CLS）与整页四向文档方向分类模型（`PP-LCNet_x1_0_doc_ori`），开箱即用
 - 提供完整 OCR 流水线、整页 0°/90°/180°/270° 文档方向校正，以及共享已加载模型权重的独立检测 / 文本行分类 / 单行识别接口
-- 3.0 扩展模型（首次调用时加载，也可用 `OCR__PreloadExtensions` 预加载）：版面分析（`PP-DocLayoutV3`）、表格识别（`PP-LCNet_x1_0_table_cls` + `SLANet_plus` + OCR 合并成 HTML）、文档展平（`UVDoc`）、印章文字识别（`PP-OCRv4_mobile_seal_det`），以及韩文、西里尔、阿拉伯、泰文等 11 个 PP-OCRv5 语种的单行识别。
+- 3.0 扩展模型（首次调用时加载，也可用 `OCR__PreloadExtensions` 预加载）：版面分析（`PP-DocLayoutV4`）、表格识别（`PP-LCNet_x1_0_table_cls` + `SLANet_plus` + OCR 合并成 HTML）、文档展平（`UVDoc`）、印章文字识别（`PP-OCRv4_mobile_seal_det`），以及韩文、西里尔、阿拉伯、泰文等 11 个 PP-OCRv5 语种的单行识别。
 - 同时提供 `linux/amd64` 与 `linux/arm64` 多架构镜像
 - 自带 Web 体验界面（支持一键旋转 90° 测试与自动扶正预览）、REST API 与 Scalar 交互式 OpenAPI 文档
 
@@ -211,7 +211,7 @@ curl -X POST http://localhost:8080/api/ocr/recognize \
 
 ### `POST /api/ocr/layout`
 
-版面分析（`PP-DocLayoutV3`）：把整页文档切成 25 类区域（`text`、`paragraph_title`、`doc_title`、`table`、`image`、`display_formula`、`seal`、`header`、`footer` 等），并给出阅读顺序；列表顺序与 PaddleX 相同（以下为 `test/assets/v3/layout.jpg` 的前 4 个区域）。首次调用加载约 125 MB 的模型，常驻约 1 GB 内存。
+版面分析（`PP-DocLayoutV4`）：把整页文档切成 25 类区域（`text`、`paragraph_title`、`doc_title`、`table`、`image`、`display_formula`、`seal`、`header`、`footer` 等），并给出阅读顺序和页面形变；列表顺序与 PaddleX 3.8 相同（以下为 `test/assets/v3/layout.jpg` 的前 4 个区域）。首次调用加载约 131 MB 的模型，常驻约 1 GB 内存。
 
 | 表单字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -226,17 +226,27 @@ curl -X POST http://localhost:8080/api/ocr/layout -F "file=@page.jpg"
   "width": 760,
   "height": 865,
   "regions": [
-    { "label": "figure_title", "classId": 7, "score": 0.928, "box": [34, 19, 363, 81], "polygon": [[34, 19], [363, 19], [363, 81], [34, 81]], "order": null },
-    { "label": "table", "classId": 21, "score": 0.965, "box": [75, 105, 323, 300], "polygon": [[75, 105], [323, 105], [323, 300], [75, 300]], "order": null },
-    { "label": "paragraph_title", "classId": 17, "score": 0.852, "box": [35, 330, 144, 347], "polygon": [[35, 330], [143, 330], [143, 346], [35, 346]], "order": 1 },
-    { "label": "text", "classId": 22, "score": 0.966, "box": [34, 349, 363, 615], "polygon": [[34, 349], [363, 349], [363, 615], [34, 615]], "order": 2 }
+    { "label": "figure_title", "classId": 7, "score": 0.976, "box": [33, 18, 362, 79], "polygon": [[33.4, 18.3], [362.0, 18.2], [362.1, 79.1], [33.5, 79.3]], "order": null },
+    { "label": "table", "classId": 21, "score": 0.991, "box": [73, 105, 323, 300], "polygon": [[73.3, 105.4], [323.0, 106.5], [323.3, 299.7], [73.7, 298.7]], "order": null },
+    { "label": "figure_title", "classId": 7, "score": 0.976, "box": [385, 18, 715, 78], "polygon": [[385.0, 18.4], [714.8, 18.2], [714.9, 78.3], [385.0, 78.5]], "order": null },
+    { "label": "table", "classId": 21, "score": 0.994, "box": [436, 105, 665, 315], "polygon": [[436.3, 104.8], [665.2, 105.3], [665.3, 314.7], [436.4, 314.2]], "order": null }
   ],
+  "deformation": { "rollDegrees": -0.021, "quadrantConfidence": 1.0, "shearDegrees": -0.545, "keystoneX": -0.001, "keystoneY": 0.0 },
+  "correction": { "kind": "none", "quarterTurns": 0, "homography": null },
   "buildConfiguration": "Release",
-  "elapsedMs": { "decode": 6.2, "inference": 607.0, "total": 613.5 }
+  "elapsedMs": { "decode": 6.2, "inference": 540.0, "total": 546.5 }
 }
 ```
 
-`order` 是从 1 开始的阅读顺序；标题、表格、图片、页眉页脚等不参与排序的区域为 `null`（与 PaddleX 一致）。`polygon` 由每个区域的掩码求得。
+`order` 是从 1 开始的阅读顺序；标题、表格、图片、页眉页脚等不参与排序的区域为 `null`（与 PaddleX 一致）。`polygon` 是模型给每个区域预测的四边形（左上起顺时针，不裁剪到图像内）。
+
+`deformation` 是模型估计的页面旋转、剪切和透视；`correction` 是按 PaddleOCR-VL 默认阈值（象限置信度 ≥ 0.9，残余旋转、剪切或透视 ≥ 2°）规划的区域矫正方式，与库里的 `PaddleOcrLayoutRectifier` 相同：
+
+- `none`：形变可以忽略，直接按 `box` 裁剪；
+- `quarter_turn`：页面整体转了 90° 的倍数，裁剪后再逆时针旋转 `quarterTurns` 次（无损）；
+- `homography`：页面歪斜或有透视，每个区域都经 `homography`（原图像素到矫正后像素；每个区域再各自平移、缩放）重采样拉正。
+
+服务只返回规划结果；要拿到矫正后的区域图，在客户端用同样的矩阵变换，或者在 .NET 里直接调用 `PaddleOcrLayoutRectifier.Crop`。
 
 ### `POST /api/ocr/table`
 

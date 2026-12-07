@@ -178,9 +178,16 @@ def layout_v4(models):
     import paddlex
     if tuple(int(v) for v in paddlex.__version__.split(".")[:2]) < (3, 8):
         raise SystemExit(f"layout_v4 needs paddlex>=3.8, this is {paddlex.__version__}")
+    from paddlex.inference.pipelines.components import CropByBoxes
+    from paddlex.inference.pipelines.components.common.page_rectify import plan_page_correction
     m, cap = model("PP-DocLayoutV4", models / "PP-DocLayoutV4")
+    # a quarter-turned page (exercises the lossless rotation of the page correction)
+    rot = ASSETS / "layout-rot90.jpg"
+    if not rot.exists():
+        cv2.imwrite(str(rot), np.ascontiguousarray(np.rot90(cv2.imread(str(ASSETS / "layout.jpg")))),
+                    [cv2.IMWRITE_JPEG_QUALITY, 85])
     pages = []
-    for i, img in enumerate(["layout.jpg", "unwarp.jpg"]):
+    for i, img in enumerate(["layout.jpg", "unwarp.jpg", "layout-rot90.jpg"]):
         cap.calls.clear()
         r = next(iter(m.predict(str(ASSETS / img))))
         inputs, outputs = cap.calls[0]
@@ -203,15 +210,28 @@ def layout_v4(models):
                 "quad": np.asarray(b["quad"], dtype=np.float64).round(3).tolist(),
             })
         src = cv2.imread(str(ASSETS / img))
+        # PaddleOCR-VL's region crops with the page correction on (use_layout_deform, default gates)
+        correction = plan_page_correction(src.shape, r["warp_params"])
+        kwargs = {} if correction is None else (
+            {"page_homography": correction.homography} if correction.homography is not None
+            else {"rot90_k": correction.rot90_k})
+        crops = CropByBoxes()(src, r["boxes"], "auto", **kwargs)
+        assert len(crops) == len(r["boxes"])
+        crops_file = f"layout-v4-crops-{i}.bin.gz"
+        write_bin(crops_file, [np.ascontiguousarray(c["img"]).astype(np.uint8) for c in crops])
+        corr = {"kind": "none"} if correction is None else (
+            {"kind": "homography", "homography": correction.homography.tolist()} if correction.homography is not None
+            else {"kind": "rot90", "rot90k": int(correction.rot90_k)})
         pages.append({
             "image": img, "imageSize": [src.shape[1], src.shape[0]],
             "imShape": tolist(im_shape), "scaleFactor": tolist(scale_factor),
             "input": summary(image), "rawFile": raw, "boxCount": int(nums[0]),
             "warp": [float(v) for v in np.asarray(warp).reshape(-1)],
             "resultWarp": [float(v) for v in r["warp_params"]],
+            "correction": corr, "cropsFile": crops_file,
             "regions": found,
         })
-        print(img, len(found), "regions, warp", pages[-1]["warp"])
+        print(img, len(found), "regions, warp", pages[-1]["warp"], "correction", corr["kind"])
     dump("layout-v4.json", {"model": "PP-DocLayoutV4", "paddlex": paddlex.__version__, "pages": pages})
 
 

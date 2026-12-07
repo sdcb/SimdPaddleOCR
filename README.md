@@ -251,7 +251,7 @@ foreach (PaddleOcrLayoutRegion r in layout.Detect(bgr, width, height))
 
 输入在内部不保持比例缩放到 800×800。`layout` 常驻约 1 GB 内存，5800X CPU 约 600 ms / 页，RTX 3080 Ti Vulkan 约 53 ms。
 
-PP-DocLayoutV4 用同一个入口，类别也是同样的 25 类，模型种类按输出自动识别。它给每个区域直接预测四边形（`r.Polygon` 是 4 个角点，不裁剪到图像内），阅读顺序由成对关系解码；`Analyze` 还返回页面形变估计（旋转、剪切、透视），只报告，不做矫正：
+PP-DocLayoutV4 用同一个入口，类别也是同样的 25 类，模型种类按输出自动识别。它给每个区域直接预测四边形（`r.Polygon` 是 4 个角点，不裁剪到图像内），阅读顺序由成对关系解码；`Analyze` 还返回页面形变估计（旋转、剪切、透视）。`PaddleOcrLayoutRectifier` 按这个估计裁剪并拉正每个区域，做法与 PaddleOCR-VL 识别前相同（PaddleX 3.8 的 `page_rectify` + `CropByBoxes`）：
 
 ```csharp
 using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
@@ -259,7 +259,16 @@ using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
 using var layout = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead());
 PaddleOcrLayoutResult page = layout.Analyze(bgr, width, height);
 // page.Regions：与 Detect 相同；page.Deformation：RollDegrees、QuadrantConfidence、ShearDegrees、KeystoneX / KeystoneY
+
+var rectifier = new PaddleOcrLayoutRectifier(page.Deformation, width, height);
+foreach (PaddleOcrLayoutRegion r in page.Regions)
+{
+    PaddleOcrImage crop = rectifier.Crop(bgr, 0, r); // BGR24，区域四边形以外为白色
+    // 对 crop.Pixels（crop.Width × crop.Height）做识别、表格结构等
+}
 ```
+
+每页只规划一次（`rectifier.Kind`）：形变不确定（象限置信度 < 0.9）或可以忽略（残余旋转、剪切、透视都 < 2°）时直接裁剪；页面只是转了 90° 的倍数时，裁剪后无损旋转；否则每个区域都经同一个页面单应矩阵重采样，按区域自身轮廓取景，像素数保持不变。重采样和掩码按 OpenCV 4.10 的定点算法移植，喂同样的像素时与 PaddleX 的裁剪结果逐字节一致。V3 没有形变输出，`page.Deformation` 为 null，`PaddleOcrLayoutRectifier` 退化为按轮廓直接裁剪。
 
 同一台机器上 V4 比 V3 快：5800X CPU 约 540 ms / 页（V3 约 600 ms），RTX 3080 Ti Vulkan 约 42 ms（V3 约 49 ms）。
 
@@ -387,7 +396,7 @@ docker run --rm -p 8080:8080 sdcb/simdpaddleocr:latest
 
 访问 `http://localhost:8080` 使用 Web 界面，`/scalar` 查看交互式 API 文档，`/health` 检查健康状态。完整环境变量（模型预热、API Key 鉴权、大小限制等）与调用示例见 [`docs/docker.md`](docs/docker.md)。
 
-`Sdcb.SimdPaddleOCR` 还带 5 个 LINQPad 脚本（`simdcodecs` / `document-orientation` / `skiasharp` / `opencvsharp5` / `bitmap`）：下载示例图，tiny 模型识别（含整页 0°/90°/180°/270° 文档方向校正示例），控制台输出文字。`bitmap` 同时能在 LINQPad 5 / .NET Framework 4.8 和 .NET 10 上跑。包打了 `linqpad-samples` 标签，免费版也能用。
+`Sdcb.SimdPaddleOCR` 还带 11 个 LINQPad 脚本：`simdcodecs` / `document-orientation` / `skiasharp` / `opencvsharp5` / `bitmap` 下载示例图，tiny 模型识别（含整页 0°/90°/180°/270° 文档方向校正示例），控制台输出文字；`layout-v3` / `layout-v4` / `table` / `unwarp` / `seal` / `multilingual` 演示 3.0 模型（`layout-v4` 含按页面形变矫正区域）。`bitmap` 同时能在 LINQPad 5 / .NET Framework 4.8 和 .NET 10 上跑。包打了 `linqpad-samples` 标签，免费版也能用。
 
 ## 常见问题
 

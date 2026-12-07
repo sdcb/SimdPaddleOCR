@@ -250,7 +250,7 @@ foreach (PaddleOcrLayoutRegion r in layout.Detect(bgr, width, height))
 
 The page is resized to 800×800 without keeping the aspect ratio. Layout keeps about 1 GB resident; about 600 ms per page on a 5800X CPU and 53 ms on an RTX 3080 Ti (Vulkan).
 
-PP-DocLayoutV4 uses the same entry point and the same 25 classes; the model kind is recognized from its outputs. It predicts a quadrilateral per region (`r.Polygon` holds the 4 corners, not clamped to the image) and decodes the reading order from pairwise relations. `Analyze` also returns its page deformation estimate (roll, shear, keystone), reported only, not applied:
+PP-DocLayoutV4 uses the same entry point and the same 25 classes; the model kind is recognized from its outputs. It predicts a quadrilateral per region (`r.Polygon` holds the 4 corners, not clamped to the image) and decodes the reading order from pairwise relations. `Analyze` also returns its page deformation estimate (roll, shear, keystone). `PaddleOcrLayoutRectifier` uses it to cut out and straighten each region, as PaddleOCR-VL does before recognition (PaddleX 3.8 `page_rectify` + `CropByBoxes`):
 
 ```csharp
 using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
@@ -258,7 +258,16 @@ using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
 using var layout = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead());
 PaddleOcrLayoutResult page = layout.Analyze(bgr, width, height);
 // page.Regions: as Detect returns them; page.Deformation: RollDegrees, QuadrantConfidence, ShearDegrees, KeystoneX / KeystoneY
+
+var rectifier = new PaddleOcrLayoutRectifier(page.Deformation, width, height);
+foreach (PaddleOcrLayoutRegion r in page.Regions)
+{
+    PaddleOcrImage crop = rectifier.Crop(bgr, 0, r); // BGR24, white outside the region's quad
+    // run recognition, table structure, ... on crop.Pixels (crop.Width x crop.Height)
+}
 ```
+
+The correction is planned once per page (`rectifier.Kind`). When the deformation is unsure (quadrant confidence below 0.9) or negligible (residual roll, shear and keystone all below 2°), regions are cropped as they are. When the page is only a quarter turn off, each crop is rotated losslessly. Otherwise every region is resampled through one page homography, framed by its own outline, keeping its pixel count. Resampling and masking are ported from OpenCV 4.10's fixed-point code: given the same pixels, the crops match PaddleX byte for byte. V3 has no deformation output, so `page.Deformation` is null and `PaddleOcrLayoutRectifier` falls back to plain crops along the outline.
 
 On the same machine V4 is faster than V3: about 540 ms per page on the 5800X CPU (V3: about 600 ms) and 42 ms on the RTX 3080 Ti (Vulkan; V3: about 49 ms).
 
@@ -386,7 +395,7 @@ docker run --rm -p 8080:8080 sdcb/simdpaddleocr:latest
 
 Open `http://localhost:8080` for the web UI, `/scalar` for interactive OpenAPI docs, and `/health` for health checks. See [`docs/docker.md`](docs/docker.md) for environment variables (model preloading, API key auth, upload/pixel limits) and API examples.
 
-`Sdcb.SimdPaddleOCR` also ships 5 LINQPad scripts (`simdcodecs` / `document-orientation` / `skiasharp` / `opencvsharp5` / `bitmap`): download a sample image, run the tiny model (including a whole-page 0°/90°/180°/270° document orientation sample), print text. `bitmap` runs on both LINQPad 5 / .NET Framework 4.8 and .NET 10. The package is tagged `linqpad-samples`, so the free edition can use them.
+`Sdcb.SimdPaddleOCR` also ships 11 LINQPad scripts. `simdcodecs` / `document-orientation` / `skiasharp` / `opencvsharp5` / `bitmap` download a sample image, run the tiny model (including a whole-page 0°/90°/180°/270° document orientation sample) and print text; `layout-v3` / `layout-v4` / `table` / `unwarp` / `seal` / `multilingual` show the 3.0 models (`layout-v4` includes the region correction from the page deformation). `bitmap` runs on both LINQPad 5 / .NET Framework 4.8 and .NET 10. The package is tagged `linqpad-samples`, so the free edition can use them.
 
 ## FAQ
 

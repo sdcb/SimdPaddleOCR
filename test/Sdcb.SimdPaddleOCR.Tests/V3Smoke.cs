@@ -485,7 +485,7 @@ internal static class V3Smoke
         return (failed, rows);
     }
 
-    // PP-DocLayoutV4 on both golden pages (PaddleX 3.8): classes, boxes and the reading order must agree
+    // PP-DocLayoutV4 on the golden pages (PaddleX 3.8): classes, boxes, the reading order and the planned page correction must agree
     // exactly, the quads by overlap, the page deformation within a small tolerance
     private static (int, object) LayoutV4(Options o)
     {
@@ -531,9 +531,19 @@ internal static class V3Smoke
             float[] tolerance = [0.05f, 0.01f, 0.05f, 0.002f, 0.002f];
             for (int k = 0; k < 5; k++)
                 if (!(Math.Abs(got[k] - warp[k]) <= tolerance[k])) problem ??= $"deformation[{k}] {got[k]} vs PaddleX {warp[k]}";
+            // the page correction PaddleOCR-VL plans from it, and one rectified crop per region
+            var rectifier = new PaddleOcrLayoutRectifier(d, w, h);
+            string kind = page.GetProperty("correction").GetProperty("kind").GetString() switch
+            {
+                "rot90" => nameof(PaddleOcrPageCorrectionKind.QuarterTurn),
+                "homography" => nameof(PaddleOcrPageCorrectionKind.Homography),
+                _ => nameof(PaddleOcrPageCorrectionKind.None),
+            };
+            if (rectifier.Kind.ToString() != kind) problem ??= $"correction {rectifier.Kind}, PaddleX {kind}";
+            if (regions.Any(r => rectifier.Crop(px, 0, r).IsEmpty)) problem ??= "an empty rectified crop";
             if (problem is not null) failed++;
             Console.WriteLine($"[v3 {o.Engine}] layout-v4 {image} {w}x{h}: {regions.Length} regions in {ms:F1} ms " +
-                $"(load {loadMs:F0} ms), roll {d.RollDegrees:F2} deg, PaddleX {expected.Length} {(problem is null ? "OK" : $"WRONG: {problem}")}");
+                $"(load {loadMs:F0} ms), roll {d.RollDegrees:F2} deg, {rectifier.Kind}, PaddleX {expected.Length} {(problem is null ? "OK" : $"WRONG: {problem}")}");
             pages.Add(new { image, ms, deformation = got, regions = rows });
         }
         return (failed, pages);
