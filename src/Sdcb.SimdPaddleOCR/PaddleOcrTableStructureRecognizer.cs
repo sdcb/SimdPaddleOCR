@@ -65,9 +65,8 @@ public sealed class PaddleOcrTableStructureRecognizer : IDisposable
             if (dictionary.Count == 0) throw new ArgumentException("The structure dictionary is empty.", nameof(dictionary));
             vocabulary = TableStructurePostprocess.BuildVocabulary(dictionary, o.MergeNoSpanStructure);
             return new CompiledModel(model, threads, releaseInput: true);
-        }, compiled =>
+        }, probe =>
         {
-            using IOcrSession probe = ModelHost.Probe(compiled);
             probe.Reshape([1, 3, Size, Size]);
             if (probe.OutputCount != 2)
                 throw new ArgumentException("Table structure needs a model with two outputs (cell locations, structure probabilities).", nameof(model));

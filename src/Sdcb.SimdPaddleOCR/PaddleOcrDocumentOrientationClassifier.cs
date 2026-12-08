@@ -43,10 +43,9 @@ public sealed class PaddleOcrDocumentOrientationClassifier : IDisposable
         _host = new ModelHost(nameof(PaddleOcrDocumentOrientationClassifier), model, ownsModel,
             o.Backend, o.IntraOpThreads, o.MaxPooledSessions, o.MaxImagePixels,
             threads => new CompiledModel(model, [1, 3, Size, Size], threads),
-            compiled =>
+            probe =>
             {
                 // the two-class text-line model (0 / 180) cannot correct a page; reject it up front
-                using IOcrSession probe = ModelHost.Probe(compiled);
                 probe.Reshape([1, 3, Size, Size]);
                 if (probe.OutputShape.ElementCount != 4)
                     throw new ArgumentException("Document orientation needs a model with four output classes (0, 90, 180, 270).", nameof(model));

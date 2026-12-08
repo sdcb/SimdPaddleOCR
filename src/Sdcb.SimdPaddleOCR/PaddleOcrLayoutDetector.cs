@@ -93,9 +93,8 @@ public sealed class PaddleOcrLayoutDetector : IDisposable
                 extra.Add(k == image ? [1, 3, Size, Size] : [1, s is { Length: > 0 } && s[^1] > 0 ? s[^1] : imShapeLength]);
             }
             return new CompiledModel(model, threads, releaseInput: true, inputShapes: extra);
-        }, compiled =>
+        }, probe =>
         {
-            using IOcrSession probe = ModelHost.Probe(compiled);
             probe.Reshape([1, imShapeLength]);
             if (probe.InputCount != 3)
                 throw new ArgumentException($"Layout needs 3 graph inputs, the session has {probe.InputCount}.", nameof(model));

@@ -41,9 +41,8 @@ public sealed class PaddleOcrTableClassifier : IDisposable
             // stem, ~40% at the head on Adreno 750 and RTX 3080 Ti alike), which moves the score by up to 0.04;
             // fp32 storage is exact and costs ~0.2-0.4 ms per image
             threads => new CompiledModel(model, [1, 3, Size, Size], threads, exactStorage: true),
-            compiled =>
+            probe =>
             {
-                using IOcrSession probe = ModelHost.Probe(compiled);
                 probe.Reshape([1, 3, Size, Size]);
                 if (probe.OutputShape.ElementCount != 2)
                     throw new ArgumentException("Table classification needs a model with two output classes (wired, wireless).", nameof(model));

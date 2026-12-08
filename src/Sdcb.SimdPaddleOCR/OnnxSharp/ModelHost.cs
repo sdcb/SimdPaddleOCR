@@ -13,23 +13,27 @@ internal sealed class ModelHost : IDisposable
 
     /// <summary>
     /// Validates the common options, compiles the model (<paramref name="compile"/> gets the resolved CPU
-    /// thread count) and runs <paramref name="inspect"/> on it. On any failure everything built so far is
-    /// disposed, including <paramref name="model"/> when <paramref name="ownsModel"/>.
+    /// thread count) and runs <paramref name="inspect"/> on a CPU probe session of it (constructor-time checks
+    /// of the graph's inputs / outputs). A CPU pool keeps the probe, so the first call finds its plan and
+    /// arena ready. On any failure everything built so far is disposed, including <paramref name="model"/>
+    /// when <paramref name="ownsModel"/>.
     /// </summary>
     internal ModelHost(string owner, Model model, bool ownsModel, PaddleOcrModelOptions options,
-        Func<int, CompiledModel> compile, Action<CompiledModel>? inspect = null)
+        Func<int, CompiledModel> compile, Action<IOcrSession>? inspect = null)
         : this(owner, model, ownsModel, options.Backend, options.IntraOpThreads, options.MaxPooledSessions,
             options.MaxImagePixels, compile, inspect)
     {
     }
 
     internal ModelHost(string owner, Model model, bool ownsModel, OcrBackend backend, int intraOpThreads,
-        int maxPooledSessions, long maxImagePixels, Func<int, CompiledModel> compile, Action<CompiledModel>? inspect = null)
+        int maxPooledSessions, long maxImagePixels, Func<int, CompiledModel> compile, Action<IOcrSession>? inspect = null)
     {
         if (model is null) throw new ArgumentNullException(nameof(model));
         _owner = owner;
         _ownsModel = ownsModel;
         CompiledModel? compiled = null;
+        OcrSessionPool? pool = null;
+        IOcrSession? probe = null;
         try
         {
             if (intraOpThreads is < 0 or > 16)
@@ -41,12 +45,23 @@ internal sealed class ModelHost : IDisposable
             Threads = Parallelism.ResolveStageThreads(intraOpThreads);
             _maxImagePixels = maxImagePixels;
             compiled = compile(Threads);
-            inspect?.Invoke(compiled);
-            Pool = new OcrSessionPool(compiled, backend, maxPooledSessions);
+            pool = new OcrSessionPool(compiled, backend, maxPooledSessions);
+            if (inspect is not null)
+            {
+                probe = OcrSessionFactory.Create(compiled, OcrBackend.Cpu);
+                inspect(probe);
+                // a GPU pool would rent a different kind of session; Return disposes it past MaxPooledSessions
+                if (OcrSessionFactory.IsGpuBackend(backend)) probe.Dispose();
+                else pool.Return(probe);
+                probe = null;
+            }
+            Pool = pool;
             Compiled = compiled;
         }
         catch
         {
+            probe?.Dispose();
+            pool?.Dispose();
             compiled?.Dispose();
             if (ownsModel) model.Dispose();
             throw;
@@ -57,9 +72,6 @@ internal sealed class ModelHost : IDisposable
     internal OcrSessionPool Pool { get; }
     /// <summary>Resolved CPU thread count (pre / post-processing use it too).</summary>
     internal int Threads { get; }
-
-    /// <summary>A CPU session for constructor-time checks of the graph's inputs / outputs.</summary>
-    internal static IOcrSession Probe(CompiledModel compiled) => OcrSessionFactory.Create(compiled, OcrBackend.Cpu);
 
     internal void ThrowIfDisposed()
     {
