@@ -6,6 +6,7 @@
   * 不按物理核绑定线程。
   * `IntraOpThreads`、`LineWorkerCount` 等显式参数保留，不标 `[Obsolete]`。
 * **日期**：2026-12-08
+* **前情**：SimdOnnx 在 2026-10-19 写过一份 PerformanceHint 设想（[`external/SimdOnnx/docs/performance-hint.md`](../../../external/SimdOnnx/docs/performance-hint.md)，状态为暂不实施），本文是实测后的结论。
 * **起因**：layout-v4 在多核机器上的 CPU 延时偏高。我们想知道原因是不是没有按物理核绑线程（OpenVINO 默认绑物理核），也想评估要不要像 OpenVINO 一样提供 PerformanceHint（低延时 / 高吞吐）。
 
 ## 问题拆分
