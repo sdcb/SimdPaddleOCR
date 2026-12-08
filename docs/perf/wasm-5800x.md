@@ -52,32 +52,34 @@ node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --workers 4 --model small --co
 node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --workers 4 --model medium --count 100
 ```
 
-## 3.0 前后 V6 对比（2026-12-01）
+## v2.2.0 → main V6 对比（2026-12-08）
 
-检查 3.0 的引擎改动（加载期化简、常量折叠、多输出、Loop / If、新算子）有没有拖慢 V6。对比 `709710b`（3.0 开工前最后一个提交，SimdOnnx `23fab7d`）和 `main` `27d62df`（SimdOnnx `42b9649`），两边各自 AOT 发布 `WasmBench`，口径与第 1 节相同，同机 ABBA 交替（`709710b → main → main → 709710b`），中位延时取两轮中位的均值。速度比为 `709710b` / `main`，大于 1 表示 `main` 更快。
+检查 3.0 全部改动对 V6 的影响。对比 `v2.2.0`（`709710b`，SimdOnnx `23fab7d`）和 `main` `99df7e2`（SimdOnnx `9eb6fca`），两边各自 AOT 发布 `WasmBench`，口径与第 1 节相同，同机 ABBA 交替（`v2.2.0 → main → main → v2.2.0`），中位延时取两轮中位的均值。速度比为 `v2.2.0` / `main`，大于 1 表示 `main` 更快。
 
-| 后端 | 模型 | 样本数 | 轮数 | 3.0 前 `709710b` 中位 (ms) | **main `27d62df` 中位 (ms)** | 速度比 | main 吞吐 (img/s) | 托管堆峰值 前 → 后 (MB) | 行精确匹配 | CER |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| WASM SIMD128 (4 Workers) | `tiny` | 100 | 2 | 97.2 | **97.6** | 1.00× | 10.36 | — | 753 / 1036 | 2.62% |
-| WASM SIMD128 (4 Workers) | `small` | 100 | 2 | 276.3 | **277.6** | 1.00× | 3.67 | — | 954 / 1036 | 0.58% |
-| WASM SIMD128 (4 Workers) | `medium` | 100 | 2 | 1372.5 | **1374.2** | 1.00× | 0.75 | — | 1014 / 1036 | 0.31% |
+| 后端 | 模型 | 样本数 | 轮数 | `v2.2.0` 中位 (ms) | **main 中位 (ms)** | 速度比 | main 吞吐 (img/s) | 行精确匹配 | CER |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| WASM SIMD128 (4 Workers) | `tiny` | 100 | 2 | 101.8 | **97.7** | 1.04× | 10.22 | 753 / 1036 | 2.62% |
+| WASM SIMD128 (4 Workers) | `small` | 100 | 2 | 286.5 | **277.6** | 1.03× | 3.69 | 954 / 1036 | 0.58% |
+| WASM SIMD128 (4 Workers) | `medium` | 100 | 2 | 1318.7 | **1296.1** | 1.02× | 0.77 | 1014 / 1036 | 0.31% |
 
-* 三档都持平（1.00×），两轮之间差别在 2% 以内。两个版本输出逐行一致，也与桌面 CPU 一致。
-* 本次报告 JSON 不含托管堆数据，内存列留空。
-* 一次 `709710b` `medium` 运行在模型加载后卡住（headless Edge 无输出），重跑正常，属偶发，与版本无关。
+* 三档快 2–4%，在两轮波动（约 ±2%）附近。WASM 的 `PackedSimd` 内核没有 AVX2 的 1x1 卷积调度改动那么大的收益。
+* 本次报告 JSON 不含托管堆数据，内存列略去。两个版本输出逐行一致，也与桌面 CPU 一致。
+* 2026-12-01 的同类对比为 1.00×。
 
-## 3.0 新模型（2026-12-01）
+## 3.0 新模型（2026-12-08）
 
-`node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --model v3-<模型> --count N`：模型从 `../SimdPaddleOCR.Models/models` 经 HTTP 读取（`--models-dir` 可改），测试图来自 `test/assets/v3`，单张图反复推理取中位，1 次预热。Edge headless，WASM AOT + SIMD128。内存为托管堆（`GC.GetTotalMemory`）。
+`node test/Sdcb.SimdPaddleOCR.WasmBench/server.mjs --model v3-<模型> --count N`：模型从 `../SimdPaddleOCR.Models/models` 经 HTTP 读取（`--models-dir` 可改），测试图来自 `test/assets/v3`，单张图反复推理取中位，1 次预热。Edge headless，WASM AOT + SIMD128，主库 `99df7e2`（SimdOnnx `9eb6fca`）。内存为托管堆（`GC.GetTotalMemory`）。
 
-| 模型 | 测试图 | 次数 | 中位 (ms) | 托管堆峰值 (MB) |
-|---|---|---:|---:|---:|
-| 表格分类 `PP-LCNet_x1_0_table_cls` | `table-wired.jpg` 551×132 | 20 | **4.9** | 35 |
-| 表格结构 `SLANet_plus` | `table-wireless.png` 600×284 | 10 | **50.8** | 44 |
-| 多语种识别 `korean_PP-OCRv5_mobile_rec` | `rec/korean.png` 300×42 | 20 | **18.3** | 62 |
-| 印章检测 `PP-OCRv4_mobile_seal_det` | `seal.png` 640×640 | 10 | **63.4** | 41 |
-| 去畸变 `UVDoc` | `unwarp.jpg` 1100×708 | 5 | **274.4** | 144 |
-| 版面分析 `PP-DocLayoutV3` | `layout.jpg` 760×865 | 5 | **1538.3** | 798 |
+| 模型 | 测试图 | 次数 | 中位 (ms) | 托管堆峰值 (MB) | 2026-12-01 中位 (ms) |
+|---|---|---:|---:|---:|---:|
+| 表格分类 `PP-LCNet_x1_0_table_cls` | `table-wired.jpg` 551×132 | 20 | **5.5** | 31 | 4.9 |
+| 表格结构 `SLANet_plus` | `table-wireless.png` 600×284 | 10 | **43.9** | 35 | 50.8 |
+| 多语种识别 `korean_PP-OCRv5_mobile_rec` | `rec/korean.png` 300×42 | 20 | **17.9** | 60 | 18.3 |
+| 印章检测 `PP-OCRv4_mobile_seal_det` | `seal.png` 640×640 | 10 | **56.3** | 44 | 63.4 |
+| 去畸变 `UVDoc` | `unwarp.jpg` 1100×708 | 5 | **202.2** | 139 | 274.4 |
+| 版面分析 `PP-DocLayoutV3` | `layout.jpg` 760×865 | 5 | **635.3** | 641 | 1538.3 |
+| 版面分析 `PP-DocLayoutV4` | `layout.jpg` 760×865 | 5 | **565.1** | 774 | —（新增） |
 
-* WASM 与同机 x64 CPU 相比：`tablecls` / `seal` 约 1.1×，`rec-v5` / `table` 1.3–1.5×，`unwarp` 2.2×。
-* `PP-DocLayoutV3`（124.5 MB 模型）约为同机 x64 CPU 的 2.5×。`bed5068`（SimdOnnx `ebcd37a`）之前编译执行计划时 `OutOfMemoryException`：大常量广播被折叠成数 GB 的常量，现在保留为运行时算子。
+* `layout` 1538.3 → 635.3 ms（2.4×）：文档模型默认 16 个 Web Worker（原为 4），加上 `PackedSimd` 内核优化；`unwarp` 274.4 → 202.2 ms。
+* `layout-v4` 三次测量为 565.1 / 527.0 / 523.8 ms（5–10 次），波动比桌面大；[`doclayout-v4-perf.md`](decision/doclayout-v4-perf.md) 里的 422 ms 是单次最好的一轮。
+* WASM 与同机 x64 CPU（16 线程）相比：小模型 `tablecls` / `rec-v5` / `seal` / `table` 约 2.4–3×，`layout-v4` 约 3.5×。

@@ -35,6 +35,42 @@
 .\test\Sdcb.SimdPaddleOCR.AndroidBench\run.ps1 -Build -Install -Push -Bench "--e2e --model tiny --backend vulkan"
 ```
 
-## 3.0 新模型
+## v2.2.0 → main V6 对比（2026-12-08）
 
-尽力支持，未实测。新模型走与桌面相同的 NEON CPU 与 Vulkan 代码路径（与 RK3399、M1 CPU 同一套 ARM64 内核），`AndroidBench` 尚未加入新模型模式。
+检查 3.0 全部改动（新模型所需的引擎改动、PP-DocLayoutV4 性能优化、Vulkan 修复）对 V6 的影响。对比 `v2.2.0`（`709710b`，SimdOnnx `23fab7d`）和 `main` `99df7e2`（SimdOnnx `9eb6fca`），口径与上表相同（`--e2e`，`dataset/` 100 张，每次运行前重装对应 APK，运行之间冷却 30 秒），ABBA 交替（`v2.2.0 → main → main → v2.2.0`），中位延时取两轮中位的均值。速度比为 `v2.2.0` / `main`，大于 1 表示 `main` 更快。手机全程锁屏（adb 在 Doze 状态下照常运行），USB 供电。
+
+| 后端 | 模型 | 样本数 | 轮数 | `v2.2.0` 中位 (ms) | **main 中位 (ms)** | 速度比 | main 吞吐 (img/s) | 峰值 WS `v2.2 → main` (MB) | 加载后 WS `v2.2 → main` (MB) | 行精确匹配 | CER | 温控状态 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| CPU (NEON, 4w) | `tiny` | 100 | 2 | 148.0 | **134.6** | 1.10× | 7.32 | 962 → 950 | 782 → 806 | 753 / 1036 | 2.62% | 0 |
+| CPU (NEON, 4w) | `small` | 100 | 2 | 485.6 | **423.8** | 1.15× | 2.41 | 1116 → 1067 | 809 → 832 | 954 / 1036 | 0.58% | 0–1 |
+| CPU (NEON, 4w) | `medium` | 100 | 2 | 2399.6 | **2203.9** | 1.09× | 0.46 | 1622 → 1584 | 922 → 943 | 1014 / 1036 | 0.31% | 3 |
+| Vulkan (Adreno 750) | `tiny` | 100 | 2 | 116.2 | **107.9** | 1.08× | 8.50 | 950 → 950 | 790 → 814 | 751 / 1036 | 2.62% | 2–3 |
+| Vulkan (Adreno 750) | `small` | 100 | 2 | 224.1 | **226.3** | 0.99× | 4.36 | 1000 → 1001 | 815 → 839 | 957 / 1036 | 0.56% | 1 |
+| Vulkan (Adreno 750) | `medium` | 100 | 2 | 610.0 | **624.5** | 0.98× | 1.62 | 1160 → 1157 | 926 → 946 | 1012 / 1036 | 0.32% | 2 |
+
+* **CPU (NEON)**：`tiny` 快 10%、`small` 15%、`medium` 9%，与 RK3399 方向一致。`medium` 全程 thermal=3（严重降频），两个版本条件相同。
+* **Adreno 750 Vulkan**：`small` / `medium` 持平（0.99× / 0.98×）。`tiny` 1.08× 主要来自 `v2.2.0` 第一轮（124.8 ms，thermal=3），去掉这一轮为 107.5 vs 107.9 ms，也是持平。
+* `main` `medium` CPU 第一轮跑到第 27 张时进程退出（锁屏 + thermal=3，没有留下崩溃日志），冷却后单独重跑这一轮，表中为重跑的数据。
+* 两个版本输出逐行一致，CPU 输出与桌面 x64 / ARM64 一致（753 / 954 / 1014）。
+* 加载后 WS 比 `v2.2.0` 高约 20 MB，峰值低 0–50 MB。
+
+## 3.0 新模型（2026-12-08）
+
+`AndroidBench` 的 `--benchmark-v3 <模型> --engine cpu|vulkan --warmup 1`（与桌面 `--benchmark-v3` 同一套代码），单张测试图反复推理取中位延时，线程数用各入口类的默认值（文档模型用全部 8 个核）。主库 `99df7e2`（SimdOnnx `9eb6fca`）。手机锁屏，USB 供电，每个模型单独启动一次进程。测试图与口径见 [`docs/perf.md`](../perf.md#30-新模型)。`--v3 all` 冒烟测试 CPU 和 Vulkan 都与 PaddleX 一致，没有回落到 CPU。
+
+| 模型 | 测试图（模型输入） | CPU 中位 (ms) | CPU 峰值 WS (MB) | Vulkan 中位 (ms) | Vulkan 峰值 WS (MB) |
+|---|---|---:|---:|---:|---:|
+| 表格分类 `PP-LCNet_x1_0_table_cls` | `table-wired.jpg` 551×132（224×224） | 4.9 | 1109 | **4.1** | 1146 |
+| 表格结构 `SLANet_plus` | `table-wireless.png` 600×284（488×488，42 步解码） | **49.7** | 1135 | 73.5 | 1169 |
+| 多语种识别 `korean_PP-OCRv5_mobile_rec` | `rec/korean.png` 300×42（48×342，11947 类） | 20.0 | 1130 | **13.8** | 1155 |
+| 印章检测 `PP-OCRv4_mobile_seal_det` | `seal.png` 640×640（736×736） | 64.0 | 1172 | **50.1** | 1161 |
+| 去畸变 `UVDoc` | `unwarp.jpg` 1100×708（原尺寸） | 215.4 | 1191 | **96.5** | 1237 |
+| 版面分析 `PP-DocLayoutV3` | `layout.jpg` 760×865（800×800） | 667.9 | 1728 | **425.6** | 1631 |
+| 版面分析 `PP-DocLayoutV4` | `layout.jpg` 760×865（800×800） | 680.0 | 1559 | **364.5** | 1653 |
+
+`unwarp` / `layout` / `layout-v4` 测 10 次，其余 20 次。
+
+* 峰值 WS 含测试 App 本身：加载模型之前测试 App 进程已有约 1060 MB，所以模型本身的增量是表中数字减 1060 MB，例如 `layout-v4` CPU 约 500 MB。
+* Adreno 750 上 `layout-v4` 364.5 ms，是本机 CPU 的 1.9×；`unwarp` 2.2×，`seal` / `rec-v5` 1.3–1.4×。`table` 在 GPU 上比 CPU 慢（73.5 vs 49.7 ms），与 5800X + 3080 Ti 上的情况相同。
+* 锁屏后系统可能降频，CPU 数字波动较大（`layout-v4` CPU 574–761 ms）。
+* 新模型的 Adreno 修复（fp32 存储走直接点积 kernel、`tablecls` 改 fp32 存储）见 [`doclayout-v4-perf.md`](decision/doclayout-v4-perf.md)。

@@ -15,12 +15,12 @@ PP-DocLayoutV3/V4 的网络输入固定为 800×800：任意尺寸的原图先�
 | 5800X CPU 第 0 / 1 / 2 / 3 次调用 | 546 / 555 / 440 / 305 ms | 226 / 166 / 161 / 156 ms |
 | 5800X CPU 峰值工作集 | ~920 MB | ~705 MB |
 | 5800X CPU 8 线程 | ~315 ms | 164 ms |
-| WASM（5800X，16 Web Worker） | 1382 ms（4 线程默认）/ 557 ms（16 线程） | 422 ms |
+| WASM（5800X，16 Web Worker） | 1382 ms（4 线程默认）/ 557 ms（16 线程） | 524–565 ms（三次测量；单次最好 422 ms） |
 | RK3399 CPU | 7005 ms | 4629–4761 ms |
 | RTX 3080 Ti Vulkan | 42 ms | 30 ms |
 | Arc B580 Vulkan | 65–68 ms | 59 ms |
 | Radeon 880M Vulkan | 316–396 ms | 174 ms |
-| Adreno 750 Vulkan（8 Gen 3） | 945 ms | 362 ms |
+| Adreno 750 Vulkan（8 Gen 3） | 945 ms | 362–365 ms |
 
 同机对照（5800X，同一 onnx，16 线程，随机输入，15 次中位）：ONNX Runtime 1.32 267 ms（峰值 475 MB），OpenVINO 2026.5 222 ms（峰值 668 MB）。
 
@@ -60,8 +60,7 @@ PP-DocLayoutV3/V4 的网络输入固定为 800×800：任意尺寸的原图先�
 * Winograd 输入 / 输出变换约占 3x3 卷积时间的 25%，融合进 GEMM 阶段可能省 3–5 ms。
 * 内存：原始 fp32 权重（133 MB）在打包后仍保留，Winograd U 是 3x3 权重的 4 倍（124 MB）；要接近 ORT 的 475 MB 需要重新设计权重缓存或放弃 Winograd。
 * V6：small 每张图约 24 ms 花在识别器自己的 CTC 投影 + ArgMax（不在引擎内），是 V6 下一个值得看的点。
-* Radeon 880M 上并行运行多个 GPU 测试时偶尔输出全 0 或进程崩溃（未改动的 main 也有），疑似多个 session 共用一个设备的并发问题，未查。
-* 新手机（骁龙 780G / Adreno 642）尚未测试。
+* Adreno 642（骁龙 780G）上 Vulkan 的 layout V3 输出 0 个区域、layout-v4 触发 DeviceLost（自动回退 CPU，结果正确）；该机型较老，不再跟进。
 
 ## 复现
 
