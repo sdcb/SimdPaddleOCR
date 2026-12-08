@@ -52,6 +52,8 @@ internal static class V3Smoke
     {
         /// <summary>IntraOpThreads of the document-model stages in --benchmark-v3; 0 is the library default.</summary>
         public int Threads { get; init; }
+        /// <summary>--benchmark-v3: callers running at once (each its own session), reports calls per second.</summary>
+        public int Concurrency { get; init; } = 1;
     }
 
     public static int Run(string[] args) => RunCore(args, benchmark: false);
@@ -61,7 +63,7 @@ internal static class V3Smoke
     {
         string? name = null, outPath = null, assets = null;
         string engine = "sharp";
-        int count = 20, warmup = 1, threads = 0;
+        int count = 20, warmup = 1, threads = 0, concurrency = 1;
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"missing value for {args[i]}");
@@ -73,6 +75,7 @@ internal static class V3Smoke
                 case "--count": count = int.Parse(Next()); break;
                 case "--warmup": warmup = int.Parse(Next()); break;
                 case "--threads": threads = int.Parse(Next()); break;
+                case "--concurrency": concurrency = int.Parse(Next()); break;
                 default:
                     if (name is null && !args[i].StartsWith("--")) name = args[i].ToLowerInvariant();
                     else throw new ArgumentException($"unknown argument: {args[i]}");
@@ -95,7 +98,7 @@ internal static class V3Smoke
             "auto" => OcrBackend.Auto,
             _ => throw new ArgumentException($"unknown engine: {engine}"),
         };
-        Options o = new(engine, backend, Path.GetFullPath(assets ?? FindAssets()), outPath, count, warmup) { Threads = threads };
+        Options o = new(engine, backend, Path.GetFullPath(assets ?? FindAssets()), outPath, count, warmup) { Threads = threads, Concurrency = concurrency };
         if (benchmark) return RunBenchmark(name, o);
 
         // "all", or a comma-separated subset (CI runs the light models on every platform)
@@ -634,6 +637,25 @@ internal static class V3Smoke
         try
         {
             for (int i = 0; i < o.Warmup; i++) work();
+            if (o.Concurrency > 1)
+            {
+                for (int i = 0; i < o.Concurrency; i++) work();
+                var all = new System.Collections.Concurrent.ConcurrentBag<double>();
+                long w0 = Stopwatch.GetTimestamp();
+                Parallel.For(0, o.Concurrency, new ParallelOptions { MaxDegreeOfParallelism = o.Concurrency }, _ =>
+                {
+                    for (int k = 0; k < o.Count; k++)
+                    {
+                        long t = Stopwatch.GetTimestamp();
+                        work();
+                        all.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+                    }
+                });
+                double wall = Stopwatch.GetElapsedTime(w0).TotalMilliseconds;
+                double[] st = all.OrderBy(x => x).ToArray();
+                Console.WriteLine($"[v3-bench {o.Engine}] {name} concurrency={o.Concurrency}: {st.Length * 1000.0 / wall:F2} calls/s, per-call median {st[st.Length / 2]:F1} ms ({st.Length} calls); working set {WorkingSetMb():F0} MB, threads {System.Diagnostics.Process.GetCurrentProcess().Threads.Count}");
+                return 0;
+            }
             double wsLoaded = WorkingSetMb(), wsPeak = wsLoaded;
             double[] ms = new double[o.Count];
             for (int i = 0; i < o.Count; i++)
