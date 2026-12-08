@@ -13,7 +13,7 @@ namespace Sdcb.SimdPaddleOCR.Tests;
 /// <summary>
 /// Vulkan diagnostics on one raw session (the detectors' options, real preprocessed input; fp16 storage unless
 /// --f32 or the plan is exact, so tablecls defaults to fp16 here while the classifier runs fp32):
-/// --vkprof layout|layout-v4|tablecls [--assets dir] [--count N] [--f32]: wall time of a run against the sum of
+/// --vkprof layout|layout-v4|tablecls|unwarp [--assets dir] [--count N] [--f32]: wall time of a run against the sum of
 ///   its per-dispatch GPU timestamps, the top dispatches and the per-shader totals.
 /// --vkdiff tablecls|layout|layout-v4 [--assets dir] [--generic]: per-node error of fp16 storage against fp32 storage
 ///   on the same input (each node's output is read right after it runs, before the arena reuses it; dispatches of
@@ -181,6 +181,19 @@ internal static class VkProf
                 var cm = new CompiledModel(model, [1, 3, 224, 224], 4);
                 VkInferenceSession s = NewSession(model, [1, 3, 224, 224], cm.Options with { Vec4Eltwise = true, ExactStorage = f32 }, tiled);
                 return new Probe(s, () => PPOCRPreprocess.DocumentOrientation(px, w, h, w * 3, s.Input, cm.InputIsNhwc), model);
+            }
+            case "unwarp":
+            {
+                // UVDoc at the smoke image's full size (as PaddleOcrDocumentUnwarper), a fixed pseudo-random input
+                Model model = Model.Load(Sdcb.SimdPaddleOCR.Models.DocumentUnwarping.DocumentUnwarpingModel.OpenRead());
+                int[] shape = [1, 3, 708, 1100];
+                var cm = new CompiledModel(model, shape, 4);
+                VkInferenceSession s = NewSession(model, shape, cm.Options with { Vec4Eltwise = true, ExactStorage = f32 }, tiled);
+                return new Probe(s, () =>
+                {
+                    Span<float> x = s.Input;
+                    for (int i = 0; i < x.Length; i++) x[i] = (i * 2654435761u >> 24) / 255f;
+                }, model);
             }
             default: throw new ArgumentException(name);
         }
