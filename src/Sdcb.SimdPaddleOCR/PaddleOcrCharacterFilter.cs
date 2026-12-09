@@ -60,6 +60,9 @@ public sealed class PaddleOcrRunOptions
     /// </summary>
     public bool ReturnCtcAlignment { get; init; }
 
+    /// <summary>Shared instance for the obsolete <c>bool returnCtcAlignment</c> overloads.</summary>
+    internal static readonly PaddleOcrRunOptions CtcAlignment = new() { ReturnCtcAlignment = true };
+
     /// <summary>
     /// Character filter for this call. Null uses <see cref="PaddleOcrRecognizerOptions.CharacterFilter"/>;
     /// <see cref="PaddleOcrCharacterFilter.None"/> turns that default off for this call.

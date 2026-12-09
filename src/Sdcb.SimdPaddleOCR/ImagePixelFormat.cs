@@ -1,7 +1,7 @@
 namespace Sdcb.SimdPaddleOCR;
 
 /// <summary>
-/// Interleaved source pixel layout for DET / CLS / REC / <see cref="PaddleOcrAll.Run"/>.
+/// Interleaved source pixel layout for DET / CLS / REC / <see cref="PaddleOcrAll.Run(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>.
 /// The default <see cref="Bgr24"/> is the historical contract. Other layouts are
 /// read in-place during resize and crop; they are not converted into an extra
 /// BGR image.

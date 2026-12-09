@@ -303,7 +303,7 @@ public sealed class PaddleOcrLine
     /// <summary>
     /// Maps <see cref="CtcSpans"/> onto <see cref="Box"/>. Blank gaps between
     /// spans are split at their midpoint. Requires <see cref="PaddleOcrRunOptions.ReturnCtcAlignment"/>
-    /// on the <see cref="PaddleOcrAll.Run"/> or <see cref="PaddleOcrRecognizer.Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>
+    /// on the <see cref="PaddleOcrAll.Run(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/> or <see cref="PaddleOcrRecognizer.Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>
     /// call that produced this line.
     /// </summary>
     public PaddleOcrCharacterBox[] EstimateCharacterBoxes() => PaddleOcrCharacterBoxes.Estimate(this);

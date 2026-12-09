@@ -153,6 +153,16 @@ public sealed class PaddleOcrRecognizer : IDisposable
         => Recognize(source, sourceWidth, sourceHeight, sourceStride, format, _compiled.IntraOpThreads,
             ResolveRequest(options));
 
+    /// <summary>
+    /// 2.x overload: same as <see cref="Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>
+    /// with <see cref="PaddleOcrRunOptions.ReturnCtcAlignment"/> = <paramref name="returnCtcAlignment"/>.
+    /// </summary>
+    [Obsolete("Use Recognize(source, width, height, stride, format, new PaddleOcrRunOptions { ReturnCtcAlignment = true }). This overload may be removed in a future major version.")]
+    public PaddleOcrRecognitionResult Recognize(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
+        bool returnCtcAlignment, int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
+        => Recognize(source, sourceWidth, sourceHeight, sourceStride, format,
+            returnCtcAlignment ? PaddleOcrRunOptions.CtcAlignment : null);
+
     /// <summary>Alignment flag and character filter of a call (the per-call filter, else the options default).</summary>
     internal CtcDecodeRequest ResolveRequest(PaddleOcrRunOptions? options) =>
         new(options?.ReturnCtcAlignment ?? false, ResolveFilter(options?.CharacterFilter));

@@ -14,7 +14,7 @@ namespace Sdcb.SimdPaddleOCR;
 /// <para>
 /// Thread-safe: the detector, classifier and recognizer each hold one shared
 /// compiled model and pool per-call inference requests, while every run rents
-/// its own crop workspace. Concurrent <see cref="Run"/> calls are safe and
+/// its own crop workspace. Concurrent <see cref="Run(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/> calls are safe and
 /// execute without a global engine lock.
 /// </para>
 /// </summary>
@@ -183,6 +183,22 @@ public sealed class PaddleOcrAll : IDisposable
     /// </summary>
     public PaddleOcrResult Run(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
         int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24, PaddleOcrRunOptions? options = null)
+    {
+        return RunCore(source, sourceWidth, sourceHeight, sourceStride, format, options);
+    }
+
+    /// <summary>
+    /// 2.x overload: same as <see cref="Run(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>
+    /// with <see cref="PaddleOcrRunOptions.ReturnCtcAlignment"/> = <paramref name="returnCtcAlignment"/>.
+    /// </summary>
+    [Obsolete("Use Run(source, width, height, stride, format, new PaddleOcrRunOptions { ReturnCtcAlignment = true }). This overload may be removed in a future major version.")]
+    public PaddleOcrResult Run(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
+        bool returnCtcAlignment, int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
+        => RunCore(source, sourceWidth, sourceHeight, sourceStride, format,
+            returnCtcAlignment ? PaddleOcrRunOptions.CtcAlignment : null);
+
+    private PaddleOcrResult RunCore(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
+        int sourceStride, ImagePixelFormat format, PaddleOcrRunOptions? options)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(PaddleOcrAll));
         sourceStride = ImagePixels.ResolveStride(sourceWidth, sourceStride, format);
