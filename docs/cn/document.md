@@ -44,7 +44,7 @@ PaddleOcrLine[] lines = [.. result.Lines.Select(l => PaddleOcrDocumentRotation.T
 
 - 每个区域直接预测四边形（`r.Polygon` 是 4 个角点，左上起顺时针，不裁剪到图像内），阅读顺序由成对关系解码；
 - `Analyze` 还返回页面形变估计（旋转、剪切、透视），可用来把歪斜的区域拉正；
-- 同机比 V3 快：5800X CPU 约 540 ms / 页（V3 约 600 ms），RTX 3080 Ti Vulkan 约 42 ms（V3 约 49 ms）。
+- 同机比 V3 快：5800X CPU 约 163 ms / 页（V3 约 246 ms），RTX 3080 Ti Vulkan 约 29 ms（V3 约 35 ms）。
 
 两者都常驻约 1 GB 内存。
 

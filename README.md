@@ -165,15 +165,15 @@ using PaddleOcrAll ko = PaddleOcrAll.Load(
 
 | 设备                      | 后端                 | `medium` 中位 | 相对同机 CPU |
 | ------------------------- | -------------------- | ------------: | -----------: |
-| RTX 3080 Ti (5800X)       | Vulkan（协作矩阵）   |    **41.6 ms** |    **11.9×** |
-| Intel Arc B580 (5950X)    | Vulkan（协作矩阵）   |    **52.8 ms** |     **9.1×** |
-| AMD Radeon 880M (AI9 H365)| Vulkan（协作矩阵）   |   **121.7 ms** |     **5.9×** |
-| 骁龙 8 Gen 3 / Adreno 750 | Vulkan（无协作矩阵） |   **812.0 ms** |     **3.5×** |
+| RTX 3080 Ti (5800X)       | Vulkan（协作矩阵）   |    **41.7 ms** |    **10.9×** |
+| Intel Arc B580 (5950X)    | Vulkan（协作矩阵）   |    **51.8 ms** |     **8.7×** |
+| AMD Radeon 880M (AI9 H365)| Vulkan（协作矩阵）   |   **113.8 ms** |     **6.0×** |
+| 骁龙 8 Gen 3 / Adreno 750 | Vulkan（无协作矩阵） |   **624.5 ms** |     **3.5×** |
 | Intel UHD 770 核显        | Vulkan（无协作矩阵） | 慢于 CPU，`Auto` 默认走 CPU | — |
 
-- WebAssembly（多线程 + LLVM AOT + WASM SIMD128）下 `tiny` 中位 **97.6 ms/张**（Ryzen 7 5800X）。
+- WebAssembly（多线程 + LLVM AOT + WASM SIMD128）下 `tiny` 中位 **97.7 ms/张**（Ryzen 7 5800X）。
 - 精度（官方 `evaluate.py` 口径，1036 行）：`tiny` 753、`small` **954**、`medium` **1014** 行精确匹配。CPU 输出在 AVX2 / AVX-512 / SSE4.2 / NEON / WASM 上逐字一致。
-- 文档理解模型：例如版面分析 PP-DocLayoutV4 在 RTX 3080 Ti 上约 42 ms / 页（5800X CPU 约 540 ms）。
+- 文档理解模型：例如版面分析 PP-DocLayoutV4 在 RTX 3080 Ti 上约 29 ms / 页（5800X CPU 约 163 ms，同机 OpenVINO 约 222 ms）。
 
 各机型的完整跑分、文档理解模型的延时与内存见 [`docs/perf.md`](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/perf.md)。
 

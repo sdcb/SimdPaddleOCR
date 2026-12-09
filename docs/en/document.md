@@ -44,7 +44,7 @@ A 500×500 image takes about 3 ms on the CPU. Thanks to [@hnlyf168](https://gith
 
 - it predicts a quadrilateral per region (`r.Polygon` holds 4 corners, clockwise from top-left, not clamped to the image) and decodes the reading order from pairwise relations;
 - `Analyze` also returns a page deformation estimate (roll, shear, keystone), used to straighten skewed regions;
-- it is faster than V3 on the same machine: about 540 ms per page on a 5800X CPU (V3: about 600 ms) and 42 ms on an RTX 3080 Ti with Vulkan (V3: about 49 ms).
+- it is faster than V3 on the same machine: about 163 ms per page on a 5800X CPU (V3: about 246 ms) and 29 ms on an RTX 3080 Ti with Vulkan (V3: about 35 ms).
 
 Both keep about 1 GB resident.
 

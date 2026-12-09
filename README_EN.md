@@ -165,15 +165,15 @@ The document and multilingual model packages live in the [SimdPaddleOCR.Models](
 
 | Device                            | Backend                     | `medium` median | vs same-machine CPU |
 | --------------------------------- | --------------------------- | --------------: | ------------------: |
-| RTX 3080 Ti (5800X)               | Vulkan (cooperative matrix) |      **41.6 ms** |           **11.9×** |
-| Intel Arc B580 (5950X)            | Vulkan (cooperative matrix) |      **52.8 ms** |            **9.1×** |
-| AMD Radeon 880M (AI9 H365)        | Vulkan (cooperative matrix) |     **121.7 ms** |            **5.9×** |
-| Snapdragon 8 Gen 3 / Adreno 750   | Vulkan (no coop matrix)     |     **812.0 ms** |            **3.5×** |
+| RTX 3080 Ti (5800X)               | Vulkan (cooperative matrix) |      **41.7 ms** |           **10.9×** |
+| Intel Arc B580 (5950X)            | Vulkan (cooperative matrix) |      **51.8 ms** |            **8.7×** |
+| AMD Radeon 880M (AI9 H365)        | Vulkan (cooperative matrix) |     **113.8 ms** |            **6.0×** |
+| Snapdragon 8 Gen 3 / Adreno 750   | Vulkan (no coop matrix)     |     **624.5 ms** |            **3.5×** |
 | Intel UHD 770 iGPU                | Vulkan (no coop matrix)     | Slower than CPU; `Auto` stays on CPU | — |
 
-- WebAssembly (multi-threaded + LLVM AOT + WASM SIMD128): `tiny` median **97.6 ms/image** on a Ryzen 7 5800X.
+- WebAssembly (multi-threaded + LLVM AOT + WASM SIMD128): `tiny` median **97.7 ms/image** on a Ryzen 7 5800X.
 - Accuracy (the dataset's official `evaluate.py`, 1036 lines): `tiny` 753, `small` **954**, `medium` **1014** exact lines. CPU output is identical across AVX2 / AVX-512 / SSE4.2 / NEON / WASM.
-- Document models: for example PP-DocLayoutV4 layout analysis takes about 42 ms per page on an RTX 3080 Ti (5800X CPU: about 540 ms).
+- Document models: for example PP-DocLayoutV4 layout analysis takes about 29 ms per page on an RTX 3080 Ti (5800X CPU: about 163 ms; OpenVINO on the same machine: about 222 ms).
 
 Full per-device results, and latency and memory of the document models, are in [`docs/perf.md`](docs/perf.md) (Chinese).
 
