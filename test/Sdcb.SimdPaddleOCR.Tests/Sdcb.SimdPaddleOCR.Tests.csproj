@@ -40,7 +40,12 @@
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TeluguV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
     <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ThaiV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(UseNs20Library)' == 'true'">
+    <DefineConstants>$(DefineConstants);NS20_LIBRARY</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="'$(UseNs20Library)' == 'true'">
+    <!-- the ns2.0 library has no GPU backends; VkProf (vkprof / vkdiff) uses the SimdOnnx Vulkan types -->
+    <Compile Remove="VkProf.cs" />
     <!-- SetTargetFramework does not flow ns2.0 PackageReferences into the net10 host deps.json. -->
     <PackageReference Include="Microsoft.Bcl.Numerics" Version="10.0.11" />
   </ItemGroup>

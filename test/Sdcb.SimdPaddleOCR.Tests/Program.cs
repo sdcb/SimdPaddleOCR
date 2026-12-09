@@ -37,8 +37,10 @@ if (args[0] == "--filter-eval")
 if (args[0] == "--benchmark-v3")
     return V3Smoke.Benchmark(args.Skip(1).ToArray());
 
+#if !NS20_LIBRARY
 if (args[0] is "--vkprof" or "--vkdiff")
     return VkProf.Run(args.Skip(1).ToArray(), diff: args[0] == "--vkdiff");
+#endif
 
 int workers = 4;
 string modelType = "tiny";
