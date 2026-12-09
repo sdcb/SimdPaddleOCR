@@ -122,6 +122,7 @@ using PaddleOcrAll ko = PaddleOcrAll.Load(
 | [平台与后端](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/platforms.md) | 支持范围、各模型的后端支持、GPU 常见问题、性能复现 |
 | [Docker 部署与 HTTP API](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/docker.md) | 镜像、环境变量、全部 HTTP 接口 |
 | [性能](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/perf.md) | 各机型跑分、精度与复现命令 |
+| [与 OpenVINO.NET、PaddleSharp 对比](https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/cn/compare.md) | 同机对比耗时、内存、准确率：.NET 10 与 .NET Framework、CPU 与 GPU |
 
 ## NuGet 包
 

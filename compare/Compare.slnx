@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Ocr.Compare.SimdPaddleOCR/Ocr.Compare.SimdPaddleOCR.csproj" />
+  <Project Path="Ocr.Compare.OpenVINO/Ocr.Compare.OpenVINO.csproj" />
+  <Project Path="Ocr.Compare.PaddleSharp/Ocr.Compare.PaddleSharp.csproj" />
+  <Project Path="Ocr.Compare.Runner/Ocr.Compare.Runner.csproj" />
+</Solution>

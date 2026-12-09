@@ -1,0 +1,3 @@
+<Project>
+  <!-- intentionally empty: stops MSBuild from importing the repository's Directory.Build.targets -->
+</Project>

@@ -122,6 +122,7 @@ using PaddleOcrAll ko = PaddleOcrAll.Load(
 | [Platforms and backends](docs/en/platforms.md) | Support matrix, backend support per model, GPU FAQ, reproducing performance |
 | [Docker and HTTP API](docs/en/docker.md) | Image, environment variables, every HTTP endpoint |
 | [Performance](docs/perf.md) (Chinese) | Per-device benchmarks, accuracy and reproduction commands |
+| [Comparison with OpenVINO.NET and PaddleSharp](docs/en/compare.md) | Same-machine latency, memory and accuracy: .NET 10 and .NET Framework, CPU and GPU |
 
 ## NuGet packages
 

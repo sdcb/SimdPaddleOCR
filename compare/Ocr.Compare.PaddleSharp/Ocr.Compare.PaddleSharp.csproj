@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
+    <DefineConstants Condition="'$(PaddleRuntime)' == 'cu118'">$(DefineConstants);PADDLE_CUDA</DefineConstants>
+    <!-- 3.3.2 fixes the crop of vertical lines, adds the PP-OCRv5 textline orientation classifier and reuses predictors (#194) -->
+    <PaddleSharpVersion Condition="'$(PaddleSharpVersion)' == ''">3.3.2</PaddleSharpVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" />
+    <PackageReference Include="Sdcb.PaddleOCR" Version="$(PaddleSharpVersion)" />
+    <PackageReference Include="Sdcb.PaddleOCR.Models.Online" Version="$(PaddleSharpVersion)" />
+    <!-- the OpenCvSharp4 version Sdcb.PaddleOCR 3.3.x is built against -->
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.11.0.20250507" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PaddleRuntime)' == 'mkl'">
+    <PackageReference Include="Sdcb.PaddleInference.runtime.win64.mkl" Version="3.3.1.70" />
+  </ItemGroup>
+  <!-- CUDA 11.8 + cuDNN 8.9 build for RTX 30 (sm86); its paddle_inference also runs on the CPU (MKL-DNN) -->
+  <ItemGroup Condition="'$(PaddleRuntime)' == 'cu118'">
+    <PackageReference Include="Sdcb.PaddleInference.runtime.win64.cu118_cudnn89_sm86" Version="3.3.1.70" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="System.Text.Json" Version="10.0.0" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,21 @@
+<Project>
+  <!-- compare/ stands alone: it does not inherit the repository's Directory.Build.props / .targets,
+       and it uses the released NuGet packages, never the projects in src/. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <PlatformTarget>x64</PlatformTarget>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <!-- PaddleSharp is built once per native runtime package (-p:PaddleRuntime=mkl|cu118), into separate bin/obj -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Ocr.Compare.PaddleSharp'">
+    <PaddleRuntime Condition="'$(PaddleRuntime)' == ''">cu118</PaddleRuntime>
+    <BaseIntermediateOutputPath>obj\$(PaddleRuntime)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin\$(PaddleRuntime)\</BaseOutputPath>
+    <!-- keep the other runtime's obj/ out of the Compile glob -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>
