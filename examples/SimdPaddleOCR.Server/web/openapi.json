@@ -1,0 +1,3639 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "SimdPaddleOCR Server",
+    "description": "Pure C# PaddleOCR over HTTP: text recognition (PP-OCRv6, 11 PP-OCRv5 languages), document parsing\r\n(PP-DocLayoutV4 + tables + seals), unwarping and orientation.\r\n\r\n**Requests.** Every POST endpoint takes the image either as `multipart/form-data` (field `file`, options as\r\nfields) or as the raw body (`Content-Type: image/*` or `application/octet-stream`, options in the query string).\r\n\r\n**Coordinates.** Pixels of the uploaded image after its EXIF orientation, or of the unwarped page with\r\n`unwarp=true`; `page` in each response says which. `polygon` is `[[x, y], ...]`, `bbox` is `[x1, y1, x2, y2]`.\r\n\r\n**Errors.** `application/problem+json` with a stable `code`; see the error table in the docs.\r\n\r\n**Limits.** At most OCR:MaxConcurrency requests run at once and OCR:MaxQueue wait; more get 503 with Retry-After.",
+    "license": {
+      "name": "Apache-2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    "version": "3.0.0"
+  },
+  "paths": {
+    "/api/v1/ocr": {
+      "post": {
+        "tags": [
+          "Text"
+        ],
+        "summary": "Read all text on an image",
+        "description": "Detects text lines, straightens upside-down lines and recognizes them. Optional steps first: whole-page orientation correction (coordinates still refer to the upload) and unwarping (coordinates then refer to the unwarped page). Restrict the output with characterPreset / allowedCharacters / blockedCharacters; read another script with language.",
+        "operationId": "Ocr",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "tiny",
+                "small",
+                "medium"
+              ],
+              "type": "string",
+              "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "zh",
+                "en",
+                "latin",
+                "korean",
+                "eslav",
+                "cyrillic",
+                "arabic",
+                "th",
+                "el",
+                "devanagari",
+                "ta",
+                "te"
+              ],
+              "type": "string",
+              "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage."
+            }
+          },
+          {
+            "name": "orientation",
+            "in": "query",
+            "description": "Detect a page rotated by 90, 180 or 270 degrees and straighten it first. Coordinates still refer to the uploaded image. Defaults to OCR:DefaultOrientation. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "Detect a page rotated by 90, 180 or 270 degrees and straighten it first. Coordinates still refer to the uploaded image. Defaults to OCR:DefaultOrientation."
+            }
+          },
+          {
+            "name": "unwarp",
+            "in": "query",
+            "description": "Flatten a curved or folded page with UVDoc first (after orientation). Coordinates then refer to the unwarped page. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "Flatten a curved or folded page with UVDoc first (after orientation). Coordinates then refer to the unwarped page.",
+              "default": false
+            }
+          },
+          {
+            "name": "characters",
+            "in": "query",
+            "description": "Also return a box per character. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "Also return a box per character.",
+              "default": false
+            }
+          },
+          {
+            "name": "characterPreset",
+            "in": "query",
+            "description": "Allow-list preset: digits (0-9) or ascii (printable ASCII). Cannot be combined with allowedCharacters. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "none",
+                "digits",
+                "ascii"
+              ],
+              "type": "string",
+              "description": "Allow-list preset: digits (0-9) or ascii (printable ASCII). Cannot be combined with allowedCharacters.",
+              "default": "none"
+            }
+          },
+          {
+            "name": "allowedCharacters",
+            "in": "query",
+            "description": "Allow-list: only these characters may be output. May also be sent as a form field.",
+            "schema": {
+              "maxLength": 20000,
+              "type": "string",
+              "description": "Allow-list: only these characters may be output."
+            }
+          },
+          {
+            "name": "blockedCharacters",
+            "in": "query",
+            "description": "Block-list: these characters are never output. Can be combined with an allow-list. May also be sent as a form field.",
+            "schema": {
+              "maxLength": 20000,
+              "type": "string",
+              "description": "Block-list: these characters are never output. Can be combined with an allow-list."
+            }
+          },
+          {
+            "name": "returnImage",
+            "in": "query",
+            "description": "With unwarp=true, also return the unwarped page (the image the coordinates refer to) as JPEG in page.image. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "With unwarp=true, also return the unwarped page (the image the coordinates refer to) as JPEG in page.image.",
+              "default": false
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  },
+                  "model": {
+                    "enum": [
+                      "tiny",
+                      "small",
+                      "medium"
+                    ],
+                    "type": "string",
+                    "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+                  },
+                  "language": {
+                    "enum": [
+                      "zh",
+                      "en",
+                      "latin",
+                      "korean",
+                      "eslav",
+                      "cyrillic",
+                      "arabic",
+                      "th",
+                      "el",
+                      "devanagari",
+                      "ta",
+                      "te"
+                    ],
+                    "type": "string",
+                    "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage."
+                  },
+                  "orientation": {
+                    "type": "boolean",
+                    "description": "Detect a page rotated by 90, 180 or 270 degrees and straighten it first. Coordinates still refer to the uploaded image. Defaults to OCR:DefaultOrientation."
+                  },
+                  "unwarp": {
+                    "type": "boolean",
+                    "description": "Flatten a curved or folded page with UVDoc first (after orientation). Coordinates then refer to the unwarped page.",
+                    "default": false
+                  },
+                  "characters": {
+                    "type": "boolean",
+                    "description": "Also return a box per character.",
+                    "default": false
+                  },
+                  "characterPreset": {
+                    "enum": [
+                      "none",
+                      "digits",
+                      "ascii"
+                    ],
+                    "type": "string",
+                    "description": "Allow-list preset: digits (0-9) or ascii (printable ASCII). Cannot be combined with allowedCharacters.",
+                    "default": "none"
+                  },
+                  "allowedCharacters": {
+                    "maxLength": 20000,
+                    "type": "string",
+                    "description": "Allow-list: only these characters may be output."
+                  },
+                  "blockedCharacters": {
+                    "maxLength": 20000,
+                    "type": "string",
+                    "description": "Block-list: these characters are never output. Can be combined with an allow-list."
+                  },
+                  "returnImage": {
+                    "type": "boolean",
+                    "description": "With unwarp=true, also return the unwarped page (the image the coordinates refer to) as JPEG in page.image.",
+                    "default": false
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/document": {
+      "post": {
+        "tags": [
+          "Document"
+        ],
+        "summary": "Parse a document page",
+        "description": "Orientation and unwarping (optional), then PP-DocLayoutV4 splits the page into regions; each is cut out with the page's deformation corrected and read by the matching model: text with OCR, tables as HTML, seals with the seal model; images, charts and formulas are skipped. Returns the regions in reading order, the whole text and Markdown. Region outlines are page coordinates; lines, cells and seal outlines inside a region are relative to its crop.",
+        "operationId": "Document",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "tiny",
+                "small",
+                "medium"
+              ],
+              "type": "string",
+              "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "zh",
+                "en",
+                "latin",
+                "korean",
+                "eslav",
+                "cyrillic",
+                "arabic",
+                "th",
+                "el",
+                "devanagari",
+                "ta",
+                "te"
+              ],
+              "type": "string",
+              "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage."
+            }
+          },
+          {
+            "name": "orientation",
+            "in": "query",
+            "description": "Detect a page rotated by 90, 180 or 270 degrees and straighten it first. Coordinates still refer to the uploaded image. Defaults to OCR:DefaultOrientation. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "Detect a page rotated by 90, 180 or 270 degrees and straighten it first. Coordinates still refer to the uploaded image. Defaults to OCR:DefaultOrientation."
+            }
+          },
+          {
+            "name": "unwarp",
+            "in": "query",
+            "description": "Flatten a curved or folded page with UVDoc first (after orientation). Coordinates then refer to the unwarped page. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "Flatten a curved or folded page with UVDoc first (after orientation). Coordinates then refer to the unwarped page.",
+              "default": false
+            }
+          },
+          {
+            "name": "tables",
+            "in": "query",
+            "description": "Read table regions as tables (HTML). When false they are read as text. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "Read table regions as tables (HTML). When false they are read as text.",
+              "default": true
+            }
+          },
+          {
+            "name": "seals",
+            "in": "query",
+            "description": "Read seal regions. When false they are skipped. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "Read seal regions. When false they are skipped.",
+              "default": true
+            }
+          },
+          {
+            "name": "returnImage",
+            "in": "query",
+            "description": "With unwarp=true, also return the unwarped page (the image the coordinates refer to) as JPEG in page.image. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "With unwarp=true, also return the unwarped page (the image the coordinates refer to) as JPEG in page.image.",
+              "default": false
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  },
+                  "model": {
+                    "enum": [
+                      "tiny",
+                      "small",
+                      "medium"
+                    ],
+                    "type": "string",
+                    "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+                  },
+                  "language": {
+                    "enum": [
+                      "zh",
+                      "en",
+                      "latin",
+                      "korean",
+                      "eslav",
+                      "cyrillic",
+                      "arabic",
+                      "th",
+                      "el",
+                      "devanagari",
+                      "ta",
+                      "te"
+                    ],
+                    "type": "string",
+                    "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage."
+                  },
+                  "orientation": {
+                    "type": "boolean",
+                    "description": "Detect a page rotated by 90, 180 or 270 degrees and straighten it first. Coordinates still refer to the uploaded image. Defaults to OCR:DefaultOrientation."
+                  },
+                  "unwarp": {
+                    "type": "boolean",
+                    "description": "Flatten a curved or folded page with UVDoc first (after orientation). Coordinates then refer to the unwarped page.",
+                    "default": false
+                  },
+                  "tables": {
+                    "type": "boolean",
+                    "description": "Read table regions as tables (HTML). When false they are read as text.",
+                    "default": true
+                  },
+                  "seals": {
+                    "type": "boolean",
+                    "description": "Read seal regions. When false they are skipped.",
+                    "default": true
+                  },
+                  "returnImage": {
+                    "type": "boolean",
+                    "description": "With unwarp=true, also return the unwarped page (the image the coordinates refer to) as JPEG in page.image.",
+                    "default": false
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/layout": {
+      "post": {
+        "tags": [
+          "Document"
+        ],
+        "summary": "Analyze the layout of a page",
+        "description": "PP-DocLayoutV4: 25 region classes (titles, text, tables, images, formulas, seals, headers, …) with outlines and reading order, plus the page deformation (rotation, shear, perspective) and the correction planned from it.",
+        "operationId": "Layout",
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/table": {
+      "post": {
+        "tags": [
+          "Document"
+        ],
+        "summary": "Recognize a table",
+        "description": "For an image of one table: classifies it as wired or wireless, recognizes its structure (SLANet_plus), reads the text with OCR and merges it into the cells. For tables inside a page, use /document.",
+        "operationId": "Table",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "tiny",
+                "small",
+                "medium"
+              ],
+              "type": "string",
+              "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  },
+                  "model": {
+                    "enum": [
+                      "tiny",
+                      "small",
+                      "medium"
+                    ],
+                    "type": "string",
+                    "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/seal": {
+      "post": {
+        "tags": [
+          "Document"
+        ],
+        "summary": "Read seal text",
+        "description": "Detects the curved text bands of round and oval seals, straightens each and recognizes it. medium reads seals best.",
+        "operationId": "Seal",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "tiny",
+                "small",
+                "medium"
+              ],
+              "type": "string",
+              "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  },
+                  "model": {
+                    "enum": [
+                      "tiny",
+                      "small",
+                      "medium"
+                    ],
+                    "type": "string",
+                    "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SealResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/unwarp": {
+      "post": {
+        "tags": [
+          "Document"
+        ],
+        "summary": "Flatten a photographed page",
+        "description": "UVDoc flattens curved, folded or skewed pages. The result has the size of the input. With format png or jpeg the response body is the image; with json it is an UnwarpResponse.",
+        "operationId": "Unwarp",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "description": "png or jpeg: the response is the image itself (timings in the Server-Timing header). json: a JSON body with the JPEG in base64. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "png",
+                "jpeg",
+                "json"
+              ],
+              "type": "string",
+              "description": "png or jpeg: the response is the image itself (timings in the Server-Timing header). json: a JSON body with the JPEG in base64.",
+              "default": "png"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  },
+                  "format": {
+                    "enum": [
+                      "png",
+                      "jpeg",
+                      "json"
+                    ],
+                    "type": "string",
+                    "description": "png or jpeg: the response is the image itself (timings in the Server-Timing header). json: a JSON body with the JPEG in base64.",
+                    "default": "png"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnwarpResponse"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orientation": {
+      "post": {
+        "tags": [
+          "Stages"
+        ],
+        "summary": "Detect page orientation",
+        "description": "Whether a page is rotated by 0, 90, 180 or 270 degrees (PP-LCNet_x1_0_doc_ori).",
+        "operationId": "Orientation",
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrientationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/detect": {
+      "post": {
+        "tags": [
+          "Stages"
+        ],
+        "summary": "Detect text lines",
+        "description": "Only the detection stage of /ocr: a quad per text line, no recognition.",
+        "operationId": "Detect",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "tiny",
+                "small",
+                "medium"
+              ],
+              "type": "string",
+              "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  },
+                  "model": {
+                    "enum": [
+                      "tiny",
+                      "small",
+                      "medium"
+                    ],
+                    "type": "string",
+                    "description": "OCR model: tiny (fastest), small or medium (most accurate). Defaults to OCR:DefaultModel."
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/classify": {
+      "post": {
+        "tags": [
+          "Stages"
+        ],
+        "summary": "Classify text-line orientation",
+        "description": "Only the text-line classification stage of /ocr: whether a cropped line is upright (0) or upside down (180).",
+        "operationId": "Classify",
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recognize": {
+      "post": {
+        "tags": [
+          "Stages"
+        ],
+        "summary": "Recognize one text line",
+        "description": "Only the recognition stage of /ocr, on an image of one cropped text line.",
+        "operationId": "Recognize",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Chinese recognition model when language is zh: tiny, small or medium. Ignored for PP-OCRv5 languages. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "tiny",
+                "small",
+                "medium"
+              ],
+              "type": "string",
+              "description": "Chinese recognition model when language is zh: tiny, small or medium. Ignored for PP-OCRv5 languages."
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "zh",
+                "en",
+                "latin",
+                "korean",
+                "eslav",
+                "cyrillic",
+                "arabic",
+                "th",
+                "el",
+                "devanagari",
+                "ta",
+                "te"
+              ],
+              "type": "string",
+              "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage."
+            }
+          },
+          {
+            "name": "characters",
+            "in": "query",
+            "description": "Also return a box per character. May also be sent as a form field.",
+            "schema": {
+              "type": "boolean",
+              "description": "Also return a box per character.",
+              "default": false
+            }
+          },
+          {
+            "name": "characterPreset",
+            "in": "query",
+            "description": "Allow-list preset: digits (0-9) or ascii (printable ASCII). Cannot be combined with allowedCharacters. May also be sent as a form field.",
+            "schema": {
+              "enum": [
+                "none",
+                "digits",
+                "ascii"
+              ],
+              "type": "string",
+              "description": "Allow-list preset: digits (0-9) or ascii (printable ASCII). Cannot be combined with allowedCharacters.",
+              "default": "none"
+            }
+          },
+          {
+            "name": "allowedCharacters",
+            "in": "query",
+            "description": "Allow-list: only these characters may be output. May also be sent as a form field.",
+            "schema": {
+              "maxLength": 20000,
+              "type": "string",
+              "description": "Allow-list: only these characters may be output."
+            }
+          },
+          {
+            "name": "blockedCharacters",
+            "in": "query",
+            "description": "Block-list: these characters are never output. Can be combined with an allow-list. May also be sent as a form field.",
+            "schema": {
+              "maxLength": 20000,
+              "type": "string",
+              "description": "Block-list: these characters are never output. Can be combined with an allow-list."
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Either multipart/form-data with the image as 'file' and the options as fields, or the image itself as the body (image/* or application/octet-stream) with the options in the query string.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "The image: JPEG, PNG, WebP, BMP, GIF or TIFF. EXIF orientation is applied.",
+                    "format": "binary"
+                  },
+                  "model": {
+                    "enum": [
+                      "tiny",
+                      "small",
+                      "medium"
+                    ],
+                    "type": "string",
+                    "description": "Chinese recognition model when language is zh: tiny, small or medium. Ignored for PP-OCRv5 languages."
+                  },
+                  "language": {
+                    "enum": [
+                      "zh",
+                      "en",
+                      "latin",
+                      "korean",
+                      "eslav",
+                      "cyrillic",
+                      "arabic",
+                      "th",
+                      "el",
+                      "devanagari",
+                      "ta",
+                      "te"
+                    ],
+                    "type": "string",
+                    "description": "Recognition language: zh (PP-OCRv6: Chinese, English, Japanese) or a PP-OCRv5 code. Defaults to OCR:DefaultLanguage."
+                  },
+                  "characters": {
+                    "type": "boolean",
+                    "description": "Also return a box per character.",
+                    "default": false
+                  },
+                  "characterPreset": {
+                    "enum": [
+                      "none",
+                      "digits",
+                      "ascii"
+                    ],
+                    "type": "string",
+                    "description": "Allow-list preset: digits (0-9) or ascii (printable ASCII). Cannot be combined with allowedCharacters.",
+                    "default": "none"
+                  },
+                  "allowedCharacters": {
+                    "maxLength": 20000,
+                    "type": "string",
+                    "description": "Allow-list: only these characters may be output."
+                  },
+                  "blockedCharacters": {
+                    "maxLength": 20000,
+                    "type": "string",
+                    "description": "Block-list: these characters are never output. Can be combined with an allow-list."
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/*"
+                }
+              }
+            },
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecognizeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Server status",
+        "description": "Version, runtime, CPU, memory, limits and the live state of the inference queue.",
+        "operationId": "System",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "List models",
+        "description": "Every model with its load state, the recognition languages and the defaults. Models load on first use, or at startup with OCR:Preload.",
+        "operationId": "Models",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{id}/load": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Load a model now",
+        "description": "Loads a model so the first request that needs it does not wait. Returns when it is loaded; loading a loaded model returns at once. For an OCR model this also prepares its Chinese pipeline.",
+        "operationId": "LoadModel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Liveness",
+        "description": "200 while the process serves requests. Never needs an API key.",
+        "operationId": "Live",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Readiness",
+        "description": "200 once the OCR:Preload models are loaded, 503 before. Never needs an API key.",
+        "operationId": "Ready",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiProblem": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "errors",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "URI of the error documentation."
+          },
+          "title": {
+            "type": "string",
+            "description": "Short summary of the status."
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code.",
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What went wrong, in English."
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable error code: invalid_argument, unauthorized, not_found, payload_too_large, unsupported_media_type, image_decode_failed, image_too_large, server_busy, internal_error."
+          },
+          "errors": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Per-field messages for invalid_argument, keyed by field name."
+          },
+          "traceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Request id; matches the X-Request-Id header and the server log."
+          }
+        },
+        "description": "RFC 9457 problem details. Branch on code, which is stable; title and detail are English text for humans."
+      },
+      "ClassifyResponse": {
+        "required": [
+          "angle",
+          "score",
+          "page",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "angle": {
+            "type": "integer",
+            "description": "Text-line orientation: 0 (upright) or 180 (upside down).",
+            "format": "int32"
+          },
+          "score": {
+            "type": "number",
+            "description": "Confidence, 0 to 1.",
+            "format": "float"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "CoordinateSpace": {
+        "enum": [
+          "source",
+          "unwarped"
+        ]
+      },
+      "CorrectionKind": {
+        "enum": [
+          "none",
+          "quarter_turn",
+          "homography"
+        ]
+      },
+      "CropSize": {
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "description": "Width of the corrected region crop.",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "description": "Height of the corrected region crop.",
+            "format": "int32"
+          }
+        }
+      },
+      "DetectBox": {
+        "required": [
+          "score",
+          "polygon",
+          "bbox"
+        ],
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "number",
+            "description": "Detection confidence, 0 to 1.",
+            "format": "float"
+          },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Text-line quad, [[x, y] x 4]."
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "[x1, y1, x2, y2] bounds of polygon."
+          }
+        }
+      },
+      "DetectResponse": {
+        "required": [
+          "boxes",
+          "page",
+          "model",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "boxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DetectBox"
+            },
+            "description": "Detected text lines, top to bottom."
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "model": {
+            "type": "string",
+            "description": "Detection model: tiny, small or medium."
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "DocumentRegion": {
+        "required": [
+          "label",
+          "kind",
+          "order",
+          "score",
+          "polygon",
+          "bbox",
+          "text",
+          "crop",
+          "lines",
+          "table",
+          "seal"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "PP-DocLayoutV4 class, e.g. doc_title, paragraph_title, text, table, seal, image."
+          },
+          "kind": {
+            "description": "How the region was read: text, table, seal or skipped.",
+            "$ref": "#/components/schemas/RegionKind"
+          },
+          "order": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Reading order starting at 1; null for regions outside the reading flow.",
+            "format": "int32"
+          },
+          "score": {
+            "type": "number",
+            "description": "Layout confidence, 0 to 1.",
+            "format": "float"
+          },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Region outline in page coordinates (see page.coordinateSpace)."
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "[x1, y1, x2, y2] in page coordinates."
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Text of the region (text, table and seal regions); a text region keeps one OCR line per line."
+          },
+          "crop": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Size of the corrected crop that lines, table cells and seal outlines refer to.",
+                "$ref": "#/components/schemas/CropSize"
+              }
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RegionLine"
+            },
+            "description": "Text lines of a text region, in crop coordinates."
+          },
+          "table": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Table of a table region, in crop coordinates.",
+                "$ref": "#/components/schemas/RegionTable"
+              }
+            ]
+          },
+          "seal": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SealLine"
+            },
+            "description": "Seal lines of a seal region, in crop coordinates."
+          }
+        }
+      },
+      "DocumentResponse": {
+        "required": [
+          "text",
+          "markdown",
+          "regions",
+          "layout",
+          "page",
+          "model",
+          "language",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Text of the page in reading order (tables and captions placed by position; headers, footers and page numbers left out): one paragraph per region, the lines of a text region joined, regions separated by blank lines."
+          },
+          "markdown": {
+            "type": "string",
+            "description": "The page as Markdown: titles as headings, tables as HTML, seals as quotes; headers, footers and page numbers are left out."
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentRegion"
+            },
+            "description": "Regions in reading order, then the unordered ones."
+          },
+          "layout": {
+            "$ref": "#/components/schemas/LayoutInfo"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "model": {
+            "type": "string",
+            "description": "OCR model: tiny, small or medium."
+          },
+          "language": {
+            "type": "string",
+            "description": "Recognition language of text and table regions; seals are always read as Chinese."
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "EncodedImage": {
+        "required": [
+          "contentType",
+          "width",
+          "height",
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "description": "MIME type, e.g. image/jpeg."
+          },
+          "width": {
+            "type": "integer",
+            "description": "Width in pixels.",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "description": "Height in pixels.",
+            "format": "int32"
+          },
+          "data": {
+            "type": "string",
+            "description": "Base64-encoded image bytes."
+          }
+        }
+      },
+      "GateStats": {
+        "required": [
+          "active",
+          "queued",
+          "completed",
+          "rejected",
+          "canceled",
+          "faulted",
+          "averageMs"
+        ],
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "integer",
+            "description": "Requests running inference now.",
+            "format": "int32"
+          },
+          "queued": {
+            "type": "integer",
+            "description": "Requests waiting for a slot.",
+            "format": "int32"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rejected": {
+            "type": "integer",
+            "description": "Requests turned away with 503 because the queue was full.",
+            "format": "int64"
+          },
+          "canceled": {
+            "type": "integer",
+            "description": "Requests canceled by the client while queued or running.",
+            "format": "int64"
+          },
+          "faulted": {
+            "type": "integer",
+            "description": "Requests that failed with an error.",
+            "format": "int64"
+          },
+          "averageMs": {
+            "type": "number",
+            "description": "Average inference time of the last 100 requests.",
+            "format": "double"
+          }
+        }
+      },
+      "HardwareInfo": {
+        "required": [
+          "cpuName",
+          "logicalCores",
+          "instructionSets",
+          "backend"
+        ],
+        "type": "object",
+        "properties": {
+          "cpuName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "CPU model name, when the OS reports it."
+          },
+          "logicalCores": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instructionSets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "SIMD instruction sets the inference kernels can use, e.g. AVX2, AVX-512, NEON."
+          },
+          "backend": {
+            "type": "string",
+            "description": "Configured backend (OCR:Backend): Auto, Cpu, Vulkan or Metal. Auto stays on the CPU when no GPU is available."
+          }
+        }
+      },
+      "HealthResponse": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "ok (live), ready, or starting (still preloading)."
+          }
+        }
+      },
+      "LanguageInfo": {
+        "required": [
+          "code",
+          "name",
+          "nativeName"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Value for the language field."
+          },
+          "name": {
+            "type": "string",
+            "description": "English name."
+          },
+          "nativeName": {
+            "type": "string",
+            "description": "Name in the language itself."
+          }
+        }
+      },
+      "LayoutInfo": {
+        "required": [
+          "deformation",
+          "correction"
+        ],
+        "type": "object",
+        "properties": {
+          "deformation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Page deformation estimated by PP-DocLayoutV4.",
+                "$ref": "#/components/schemas/PageDeformation"
+              }
+            ]
+          },
+          "correction": {
+            "description": "How regions are corrected when cut out, planned from the deformation with the PaddleOCR-VL thresholds.",
+            "$ref": "#/components/schemas/PageCorrection"
+          }
+        }
+      },
+      "LayoutRegion": {
+        "required": [
+          "label",
+          "classId",
+          "score",
+          "order",
+          "polygon",
+          "bbox"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "One of the 25 PP-DocLayoutV4 classes, e.g. doc_title, paragraph_title, text, table, image, seal, header, footer."
+          },
+          "classId": {
+            "type": "integer",
+            "description": "Class index of label.",
+            "format": "int32"
+          },
+          "score": {
+            "type": "number",
+            "description": "Confidence, 0 to 1.",
+            "format": "float"
+          },
+          "order": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Reading order starting at 1; null for regions outside the reading flow (headers, footers, images, …).",
+            "format": "int32"
+          },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Region outline, [[x, y], ...] (may extend slightly past the image)."
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "[x1, y1, x2, y2] bounds of the region."
+          }
+        }
+      },
+      "LayoutResponse": {
+        "required": [
+          "regions",
+          "layout",
+          "page",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LayoutRegion"
+            },
+            "description": "Regions in reading order, then the unordered ones."
+          },
+          "layout": {
+            "$ref": "#/components/schemas/LayoutInfo"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "LimitsInfo": {
+        "required": [
+          "maxUploadBytes",
+          "maxImagePixels",
+          "maxConcurrency",
+          "maxQueue"
+        ],
+        "type": "object",
+        "properties": {
+          "maxUploadBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxImagePixels": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxConcurrency": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxQueue": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MemoryInfo": {
+        "required": [
+          "workingSetBytes",
+          "peakWorkingSetBytes",
+          "managedHeapBytes",
+          "availableBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "workingSetBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "peakWorkingSetBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "managedHeapBytes": {
+            "type": "integer",
+            "description": "Managed heap size.",
+            "format": "int64"
+          },
+          "availableBytes": {
+            "type": "integer",
+            "description": "Memory available to the process (container limit or physical memory).",
+            "format": "int64"
+          }
+        }
+      },
+      "ModelDefaults": {
+        "required": [
+          "model",
+          "language",
+          "orientation"
+        ],
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "OCR:DefaultModel."
+          },
+          "language": {
+            "type": "string",
+            "description": "OCR:DefaultLanguage."
+          },
+          "orientation": {
+            "type": "boolean",
+            "description": "OCR:DefaultOrientation."
+          }
+        }
+      },
+      "ModelInfo": {
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "status",
+          "loadMs",
+          "sizeBytes",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id for OCR:Preload and POST /api/v1/models/{id}/load."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ModelKind"
+          },
+          "name": {
+            "type": "string",
+            "description": "Model name."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ModelStatus"
+          },
+          "loadMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Load time of the last successful load.",
+            "format": "double"
+          },
+          "sizeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Size of the model files.",
+            "format": "int64"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Message of the last failed load."
+          }
+        }
+      },
+      "ModelKind": {
+        "enum": [
+          "ocr",
+          "language",
+          "orientation",
+          "layout",
+          "table",
+          "seal",
+          "unwarp"
+        ]
+      },
+      "ModelsResponse": {
+        "required": [
+          "models",
+          "languages",
+          "characterPresets",
+          "defaults"
+        ],
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelInfo"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LanguageInfo"
+            },
+            "description": "Recognition languages; zh is PP-OCRv6, the rest PP-OCRv5."
+          },
+          "characterPresets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Values for characterPreset."
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/ModelDefaults"
+          }
+        }
+      },
+      "ModelStatus": {
+        "enum": [
+          "unloaded",
+          "loading",
+          "loaded",
+          "failed"
+        ]
+      },
+      "OcrCharacter": {
+        "required": [
+          "text",
+          "score",
+          "polygon",
+          "bbox"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The character (one CTC token)."
+          },
+          "score": {
+            "type": "number",
+            "description": "Recognition confidence, 0 to 1.",
+            "format": "float"
+          },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Estimated quad of the character, [[x, y] x 4], in reading order (top-left first)."
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "[x1, y1, x2, y2] bounds of polygon."
+          }
+        }
+      },
+      "OcrLine": {
+        "required": [
+          "text",
+          "score",
+          "polygon",
+          "bbox",
+          "detectionScore",
+          "angle",
+          "angleScore",
+          "characters"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Recognized text of the line."
+          },
+          "score": {
+            "type": "number",
+            "description": "Recognition confidence, 0 to 1.",
+            "format": "float"
+          },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Text-line quad, [[x, y] x 4]; point 0 is the top-left of the text in reading direction."
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "[x1, y1, x2, y2] bounds of polygon."
+          },
+          "detectionScore": {
+            "type": "number",
+            "description": "Detection confidence, 0 to 1.",
+            "format": "float"
+          },
+          "angle": {
+            "type": "integer",
+            "description": "Rotation applied to the line crop by text-line classification: 0 or 180.",
+            "format": "int32"
+          },
+          "angleScore": {
+            "type": "number",
+            "description": "Text-line classification confidence, 0 to 1.",
+            "format": "float"
+          },
+          "characters": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OcrCharacter"
+            },
+            "description": "Per-character boxes; present with characters=true."
+          }
+        }
+      },
+      "OcrResponse": {
+        "required": [
+          "text",
+          "lines",
+          "page",
+          "model",
+          "language",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "All lines joined by newlines, in reading order."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OcrLine"
+            },
+            "description": "Text lines in reading order."
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "model": {
+            "type": "string",
+            "description": "Detection model: tiny, small or medium."
+          },
+          "language": {
+            "type": "string",
+            "description": "Recognition language: zh (PP-OCRv6) or a PP-OCRv5 code."
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "OrientationInfo": {
+        "required": [
+          "degrees",
+          "score"
+        ],
+        "type": "object",
+        "properties": {
+          "degrees": {
+            "type": "integer",
+            "description": "Clockwise rotation of the uploaded page: 0, 90, 180 or 270. Rotating it counter-clockwise by this makes it upright.",
+            "format": "int32"
+          },
+          "score": {
+            "type": "number",
+            "description": "Classifier confidence, 0 to 1.",
+            "format": "float"
+          }
+        }
+      },
+      "OrientationResponse": {
+        "required": [
+          "degrees",
+          "score",
+          "page",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "degrees": {
+            "type": "integer",
+            "description": "Clockwise rotation of the page: 0, 90, 180 or 270. Rotate counter-clockwise by this to make it upright.",
+            "format": "int32"
+          },
+          "score": {
+            "type": "number",
+            "description": "Confidence, 0 to 1.",
+            "format": "float"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "PageCorrection": {
+        "required": [
+          "kind",
+          "quarterTurns",
+          "homography"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "none: regions are cut out as they are. quarter_turn: each crop is rotated by quarterTurns x 90 degrees counter-clockwise. homography: each region is resampled through the page homography.",
+            "$ref": "#/components/schemas/CorrectionKind"
+          },
+          "quarterTurns": {
+            "type": "integer",
+            "description": "Counter-clockwise quarter turns for quarter_turn (1 to 3), otherwise 0.",
+            "format": "int32"
+          },
+          "homography": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "3x3 row-major page homography for homography, otherwise null. It maps pixels of the analyzed page (after orientation correction and unwarping) to the corrected page."
+          }
+        }
+      },
+      "PageDeformation": {
+        "required": [
+          "rollDegrees",
+          "quadrantConfidence",
+          "shearDegrees",
+          "keystoneX",
+          "keystoneY"
+        ],
+        "type": "object",
+        "properties": {
+          "rollDegrees": {
+            "type": "number",
+            "description": "Page rotation in degrees, including multiples of 90.",
+            "format": "float"
+          },
+          "quadrantConfidence": {
+            "type": "number",
+            "description": "Confidence of the 90-degree quadrant, 0 to 1. Below 0.9 no quarter turn is applied.",
+            "format": "float"
+          },
+          "shearDegrees": {
+            "type": "number",
+            "description": "Shear in degrees.",
+            "format": "float"
+          },
+          "keystoneX": {
+            "type": "number",
+            "description": "Horizontal keystone (perspective) coefficient.",
+            "format": "float"
+          },
+          "keystoneY": {
+            "type": "number",
+            "description": "Vertical keystone (perspective) coefficient.",
+            "format": "float"
+          }
+        }
+      },
+      "PageInfo": {
+        "required": [
+          "width",
+          "height",
+          "coordinateSpace",
+          "orientation",
+          "unwarped",
+          "image"
+        ],
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "description": "Width of the coordinate space in pixels.",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "description": "Height of the coordinate space in pixels.",
+            "format": "int32"
+          },
+          "coordinateSpace": {
+            "description": "source: the uploaded image after EXIF orientation. unwarped: the page after unwarping (orientation correction, if any, applied first).",
+            "$ref": "#/components/schemas/CoordinateSpace"
+          },
+          "orientation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Whole-page orientation result; present when orientation correction ran.",
+                "$ref": "#/components/schemas/OrientationInfo"
+              }
+            ]
+          },
+          "unwarped": {
+            "type": "boolean",
+            "description": "Whether the page was unwarped before analysis."
+          },
+          "image": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The unwarped page as JPEG, the image the coordinates refer to; present with unwarp=true and returnImage=true.",
+                "$ref": "#/components/schemas/EncodedImage"
+              }
+            ]
+          }
+        },
+        "description": "The image the response describes, and the coordinate system of every polygon and bbox in it (except region-local geometry, which says so)."
+      },
+      "RecognizeResponse": {
+        "required": [
+          "text",
+          "score",
+          "characters",
+          "page",
+          "model",
+          "language",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Recognized text. Right-to-left scripts are returned in logical order."
+          },
+          "score": {
+            "type": "number",
+            "description": "Recognition confidence, 0 to 1.",
+            "format": "float"
+          },
+          "characters": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OcrCharacter"
+            },
+            "description": "Per-character boxes on the input crop; present with characters=true."
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "model": {
+            "type": "string",
+            "description": "Recognition model: tiny, small or medium for zh, otherwise the language code."
+          },
+          "language": {
+            "type": "string",
+            "description": "Recognition language: zh (PP-OCRv6) or a PP-OCRv5 code."
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "RegionKind": {
+        "enum": [
+          "text",
+          "table",
+          "seal",
+          "skipped"
+        ]
+      },
+      "RegionLine": {
+        "required": [
+          "text",
+          "score",
+          "polygon",
+          "bbox"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Line text."
+          },
+          "score": {
+            "type": "number",
+            "description": "Recognition confidence, 0 to 1.",
+            "format": "float"
+          },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Line quad in crop coordinates, [[x, y] x 4]."
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "[x1, y1, x2, y2] in crop coordinates."
+          }
+        }
+      },
+      "RegionTable": {
+        "required": [
+          "type",
+          "typeScore",
+          "structureScore",
+          "html",
+          "cells"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/TableType"
+          },
+          "typeScore": {
+            "type": "number",
+            "format": "float"
+          },
+          "structureScore": {
+            "type": "number",
+            "format": "float"
+          },
+          "html": {
+            "type": "string",
+            "description": "Table HTML with the OCR text merged in; cell text is HTML-escaped."
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableCell"
+            },
+            "description": "One entry per <td>, in crop coordinates."
+          }
+        }
+      },
+      "RuntimeInfo": {
+        "required": [
+          "framework",
+          "os",
+          "architecture",
+          "container"
+        ],
+        "type": "object",
+        "properties": {
+          "framework": {
+            "type": "string",
+            "description": ".NET runtime, e.g. .NET 10.0.1."
+          },
+          "os": {
+            "type": "string",
+            "description": "Operating system."
+          },
+          "architecture": {
+            "type": "string",
+            "description": "Process architecture as in runtime identifiers: x64, arm64, …"
+          },
+          "container": {
+            "type": "boolean",
+            "description": "Whether the process runs in a container."
+          }
+        }
+      },
+      "SealLine": {
+        "required": [
+          "text",
+          "score",
+          "detectionScore",
+          "polygon",
+          "bbox"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Text of one curved line of the seal, read after straightening it."
+          },
+          "score": {
+            "type": "number",
+            "description": "Recognition confidence, 0 to 1.",
+            "format": "float"
+          },
+          "detectionScore": {
+            "type": "number",
+            "description": "Detection confidence, 0 to 1.",
+            "format": "float"
+          },
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Outline of the text band, [[x, y], ...]."
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "[x1, y1, x2, y2] bounds of polygon."
+          }
+        }
+      },
+      "SealResponse": {
+        "required": [
+          "text",
+          "lines",
+          "page",
+          "model",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "All seal lines joined by newlines."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SealLine"
+            },
+            "description": "Seal text bands."
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "model": {
+            "type": "string",
+            "description": "Recognition model: tiny, small or medium."
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "ServerInfo": {
+        "required": [
+          "version",
+          "libraryVersion",
+          "build",
+          "startedAt",
+          "uptimeSeconds",
+          "ready"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Server version."
+          },
+          "libraryVersion": {
+            "type": "string",
+            "description": "Sdcb.SimdPaddleOCR version."
+          },
+          "build": {
+            "type": "string",
+            "description": "Release or Debug."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uptimeSeconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Whether startup preloading has finished."
+          }
+        }
+      },
+      "SystemResponse": {
+        "required": [
+          "server",
+          "runtime",
+          "hardware",
+          "memory",
+          "limits",
+          "gate",
+          "apiKeyRequired"
+        ],
+        "type": "object",
+        "properties": {
+          "server": {
+            "$ref": "#/components/schemas/ServerInfo"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/RuntimeInfo"
+          },
+          "hardware": {
+            "$ref": "#/components/schemas/HardwareInfo"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/MemoryInfo"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/LimitsInfo"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/GateStats"
+          },
+          "apiKeyRequired": {
+            "type": "boolean",
+            "description": "Whether /api requires an API key (OCR:ApiKey)."
+          }
+        }
+      },
+      "TableCell": {
+        "required": [
+          "polygon",
+          "bbox"
+        ],
+        "type": "object",
+        "properties": {
+          "polygon": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Cell outline, [[x, y] x 4]."
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "[x1, y1, x2, y2] bounds of the cell."
+          }
+        }
+      },
+      "TableResponse": {
+        "required": [
+          "type",
+          "typeScore",
+          "structureScore",
+          "html",
+          "structureHtml",
+          "cells",
+          "text",
+          "page",
+          "model",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "wired (ruled lines) or wireless.",
+            "$ref": "#/components/schemas/TableType"
+          },
+          "typeScore": {
+            "type": "number",
+            "description": "Table classification confidence, 0 to 1.",
+            "format": "float"
+          },
+          "structureScore": {
+            "type": "number",
+            "description": "Structure recognition confidence, 0 to 1.",
+            "format": "float"
+          },
+          "html": {
+            "type": "string",
+            "description": "The table as HTML with the OCR text merged into its cells. Cell text is HTML-escaped; tags are only html, body, table, thead, tbody, tr, td with colspan / rowspan."
+          },
+          "structureHtml": {
+            "type": "string",
+            "description": "The structure alone, without text."
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableCell"
+            },
+            "description": "One entry per <td>, in document order."
+          },
+          "text": {
+            "type": "string",
+            "description": "All OCR text of the image, line by line."
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "model": {
+            "type": "string",
+            "description": "OCR model used for the cell text: tiny, small or medium."
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      },
+      "TableType": {
+        "enum": [
+          "wired",
+          "wireless"
+        ]
+      },
+      "Timings": {
+        "required": [
+          "queueMs",
+          "decodeMs",
+          "orientationMs",
+          "unwarpMs",
+          "layoutMs",
+          "inferenceMs",
+          "totalMs"
+        ],
+        "type": "object",
+        "properties": {
+          "queueMs": {
+            "type": "number",
+            "description": "Time spent waiting for an inference slot (OCR:MaxConcurrency).",
+            "format": "double"
+          },
+          "decodeMs": {
+            "type": "number",
+            "description": "Image decoding.",
+            "format": "double"
+          },
+          "orientationMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Whole-page orientation classification and rotation; present when it ran.",
+            "format": "double"
+          },
+          "unwarpMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "UVDoc unwarping; present when it ran.",
+            "format": "double"
+          },
+          "layoutMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Layout analysis; /document only.",
+            "format": "double"
+          },
+          "inferenceMs": {
+            "type": "number",
+            "description": "The main stage: OCR, recognition of the regions (/document), or the model of the endpoint. Includes loading a model on its first use.",
+            "format": "double"
+          },
+          "totalMs": {
+            "type": "number",
+            "description": "Whole request from the start of processing to the response, including the queue.",
+            "format": "double"
+          }
+        },
+        "description": "Server-side time per stage in milliseconds. The same values are sent in the Server-Timing header."
+      },
+      "UnwarpResponse": {
+        "required": [
+          "image",
+          "page",
+          "timings"
+        ],
+        "type": "object",
+        "properties": {
+          "image": {
+            "description": "The unwarped page as JPEG, same size as the input.",
+            "$ref": "#/components/schemas/EncodedImage"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/Timings"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Text"
+    },
+    {
+      "name": "Document"
+    },
+    {
+      "name": "Stages"
+    },
+    {
+      "name": "System"
+    },
+    {
+      "name": "Health"
+    }
+  ]
+}

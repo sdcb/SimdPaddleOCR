@@ -181,13 +181,13 @@ Full per-device results, and latency and memory of the document models, are in [
 
 All four samples share `examples/sample.jpg`:
 
-- `examples/SimdCodecs.AspNetCore`: ASP.NET Core + SimdCodecs, an upload page and JSON APIs for OCR, orientation, detection, classification, recognition, layout, tables, unwarping and seals (docs at `/scalar`).
+- `examples/SimdPaddleOCR.Server`: an ASP.NET Core server with a Vue 3 web app. The app has workbenches for text recognition, document parsing, tables, seals and unwarping, plus batch processing, local history, a system status page and API code samples, in English and Chinese with light and dark themes. The HTTP API is `/api/v1` (docs at `/scalar`). The build runs `npm ci` and `npm run build` for you and needs Node.js 22 or later.
 - `examples/SkiaSharp.Avalonia`: Avalonia desktop sample, SkiaSharp decode.
 - `examples/OpenCvSharp5.Wpf`: WPF sample, OpenCvSharp5 decode.
 - `examples/SystemDrawing.WinForms`: dual-target WinForms sample for .NET 10 Windows / .NET Framework 4.8, using `Bitmap`/`LockBits`; install the .NET Framework 4.8 Developer Pack before running `net48`, and set the project platform to x64.
 
 ```powershell
-dotnet run --project examples/SimdCodecs.AspNetCore
+dotnet run --project examples/SimdPaddleOCR.Server
 dotnet run --project examples/OpenCvSharp5.Wpf -- path/to/image.jpg
 dotnet run --project examples/SkiaSharp.Avalonia -- path/to/image.jpg
 dotnet run --project examples/SystemDrawing.WinForms --framework net10.0-windows
@@ -198,6 +198,8 @@ The web sample is also published as a multi-arch (`linux/amd64` and `linux/arm64
 ```bash
 docker run --rm -p 8080:8080 sdcb/simdpaddleocr:latest
 ```
+
+![SimdPaddleOCR web app: document parsing](https://raw.githubusercontent.com/sdcb/SimdPaddleOCR/main/docs/images/web-en-light.png)
 
 `Sdcb.SimdPaddleOCR` also ships 11 LINQPad scripts: `simdcodecs` / `document-orientation` / `skiasharp` / `opencvsharp5` / `bitmap` show basic OCR and page orientation, and `layout-v3` / `layout-v4` / `table` / `unwarp` / `seal` / `multilingual` show the document and multilingual models. `bitmap` runs on both LINQPad 5 / .NET Framework 4.8 and .NET 10. The package is tagged `linqpad-samples`, so the free edition can use them.
 

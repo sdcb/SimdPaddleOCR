@@ -2,15 +2,13 @@
 
 **中文** | [English](../en/docker.md)
 
-`sdcb/simdpaddleocr` 是基于 `examples/SimdCodecs.AspNetCore` 构建的官方容器镜像：
+`sdcb/simdpaddleocr` 是基于 `examples/SimdPaddleOCR.Server` 构建的官方容器镜像：
 
-- 纯 C# 零原生依赖（`Sdcb.SimdPaddleOCR` + `Sdcb.SimdCodecs`），基础镜像为 `noble-chiseled`
-- 内置 PP-OCRv6 中文 `tiny` / `small` / `medium` 三个模型（含文本行方向分类 CLS）与整页四向文档方向分类模型（`PP-LCNet_x1_0_doc_ori`），开箱即用
-- 提供完整 OCR 流水线（可选字符白名单 / 黑名单、整页方向校正、展平），以及共享已加载模型权重的独立检测 / 文本行分类 / 单行识别接口
-- 扩展模型（首次调用时加载，也可用 `OCR__PreloadExtensions` 预加载）：版面分析（`PP-DocLayoutV4`）、表格识别（`PP-LCNet_x1_0_table_cls` + `SLANet_plus` + OCR 合并成 HTML）、文档展平（`UVDoc`）、印章文字识别（`PP-OCRv4_mobile_seal_det`），以及韩文、西里尔、阿拉伯、泰文等 11 个 PP-OCRv5 语种（单行识别，或搭配 v6 检测做整页 OCR）。
-- `POST /api/document` 一次完成文档解析：方向 → 展平 → 版面 → 按区域 OCR / 表格 / 印章，返回按阅读顺序排列的结构化 JSON。
-- 同时提供 `linux/amd64` 与 `linux/arm64` 多架构镜像
-- 自带 Web 体验界面（通用 OCR、文档解析、表格、印章、文档展平五个模式，各带示例图）、REST API 与 Scalar 交互式 OpenAPI 文档
+- 一个容器同时提供给人用的 Web 界面和给程序用的 HTTP API（`/api/v1`），基础镜像为 `noble-chiseled`。纯 C#（`Sdcb.SimdPaddleOCR` + `Sdcb.SimdCodecs`），零原生依赖，不访问内网以外的任何地址。
+- 文字识别：PP-OCRv6 `tiny` / `small` / `medium`，以及 11 个 PP-OCRv5 语种（韩文、拉丁、西里尔、阿拉伯、泰文、希腊文、印度系文字等）。
+- 文档解析一次完成：整页方向、展平、PP-DocLayoutV4 版面与阅读顺序，再按区域做 OCR、表格（HTML）和印章识别，返回 JSON 和 Markdown。
+- 版面、表格、印章、展平、页面方向，以及 OCR 的三个阶段，都有独立接口。
+- 提供 `linux/amd64` 与 `linux/arm64` 镜像。
 
 ## 快速启动
 
@@ -18,14 +16,18 @@
 docker run --rm -p 8080:8080 sdcb/simdpaddleocr:latest
 ```
 
-启动后访问：
+然后打开：
 
-- Web 体验界面：`http://localhost:8080/`
-- 交互式 API 文档（Scalar）：`http://localhost:8080/scalar`
-- OpenAPI 规范：`http://localhost:8080/openapi/v1.json`
-- 健康检查：`http://localhost:8080/health`
+| | |
+| --- | --- |
+| Web 界面 | `http://localhost:8080/` |
+| API 参考（Scalar） | `http://localhost:8080/scalar` |
+| OpenAPI 文档 | `http://localhost:8080/openapi/v1.json` |
+| 健康检查 | `http://localhost:8080/health/live`、`http://localhost:8080/health/ready` |
 
-## Docker Compose 示例
+Web 界面每项能力一个页面，另有批量处理（可打包 zip 下载）、本地历史记录（只存在浏览器里）、系统状态页，以及带代码示例的 API 页。界面语言跟随浏览器：`zh*` 显示中文，其余显示英文。
+
+## Docker Compose
 
 ```yaml
 services:
@@ -34,410 +36,349 @@ services:
     ports:
       - "8080:8080"
     environment:
-      OCR__DefaultModel: tiny
-      OCR__PreloadModels: tiny
-      OCR__MaxUploadBytes: 20971520
-      OCR__MaxImagePixels: 40000000
+      OCR__Preload: tiny,orientation
+      OCR__MaxConcurrency: 4
       # OCR__ApiKey: your-secret-key
     restart: unless-stopped
 ```
 
-## 镜像标签策略
+chiseled 镜像里没有 shell 和 curl，无法在 Compose 里写 `healthcheck`，请从外部探测。Kubernetes 中把存活探针指向 `/health/live`，就绪探针指向 `/health/ready`。
 
-| 标签 | 说明 |
+## 镜像标签
+
+| 标签 | 含义 |
 | --- | --- |
-| `latest` | 最新正式版（打正式 `v*` Git Tag 时更新） |
-| `3.0.0` / `3.0` | 对应正式版本号（不含预发布后缀） |
-| `r-<run_number>` | 每次 `main` 构建或发布产出的不可变构建号镜像，适合固定版本验证 |
+| `latest` | 最新正式版（推送 `v*` 版本 Git tag 时更新） |
+| `3.0.0` / `3.0` | 正式版本号（不含预发布后缀） |
+| `r-<run_number>` | 每次 `main` 构建或发布时生成的不可变构建号镜像，用于锁定某次构建 |
 
-## 环境变量配置
+## 配置
 
-所有参数均通过标准 ASP.NET Core 配置键 `OCR__*` 传入：
+配置项是 ASP.NET Core `OCR` 节下的键，写成环境变量就是 `OCR__<名称>`。取值非法时服务启动失败，并在消息里指出是哪一项。
 
-| 环境变量 | 默认值 | 说明 |
+| 变量 | 默认值 | 含义 |
 | --- | --- | --- |
-| `OCR__DefaultModel` | `tiny` | 请求未指定 `model` 时的默认模型（`tiny` / `small` / `medium`） |
-| `OCR__PreloadModels` | 空（按需懒加载） | 启动时预加载的模型列表，逗号分隔，如 `tiny`、`tiny,small` 或 `all` |
-| `OCR__MaxUploadBytes` | `20971520` (20 MB) | 单次上传图片最大字节数 |
-| `OCR__MaxImagePixels` | `40000000` (4000 万) | 单张图片最大像素数（`width * height`） |
-| `OCR__ApiKey` | 空（不鉴权） | 设置后，`/api/*` 接口必须携带 `X-API-Key: <key>` 或 `Authorization: Bearer <key>`；`/health` 不受影响 |
-| `OCR__Backend` | `Auto` | 推理后端（`Auto` / `Cpu` / `Vulkan`） |
-| `OCR__LineWorkerCount` | `0`（自动） | 文本行 CLS/REC 并发 worker 路数（`0` 表示 `min(ProcessorCount, 4)`） |
-| `OCR__DetIntraOpThreads` | `0`（自动） | 检测模型图内算子线程数 |
-| `OCR__UseDirectionClassification` | `true` | 是否启用 180° 文本行方向分类 |
-| `OCR__DefaultDocumentOrientation` | `false` | `POST /api/ocr` 未传 `documentOrientation` 时是否默认执行整页方向检测与旋转校正 |
-| `OCR__PreloadDocumentOrientation` | `false` | 启动时是否预加载整页方向分类模型（`PP-LCNet_x1_0_doc_ori`） |
-| `OCR__PreloadExtensions` | 空（按需懒加载） | 启动时预加载的 扩展模型，逗号分隔：`layout`、`table`、`unwarp`、`seal`、语种代码（如 `korean`），或 `all`。`layout` 常驻约 1 GB 内存 |
-| `OCR__DefaultLanguage` | 空（中文模型） | `POST /api/ocr`、`/api/ocr/recognize`、`/api/document` 未传 `language` 时使用的 PP-OCRv5 语种（`korean` / `eslav` / `cyrillic` / `arabic` / `th` / `el` / `devanagari` / `ta` / `te` / `latin` / `en`） |
+| `OCR__DefaultModel` | `tiny` | 请求没带 `model` 时使用的 OCR 模型：`tiny`、`small` 或 `medium` |
+| `OCR__DefaultLanguage` | `zh` | 请求没带 `language` 时使用的语种：`zh`（PP-OCRv6：中文、英文、日文）或某个 PP-OCRv5 语种代码 |
+| `OCR__DefaultOrientation` | `false` | 请求没带 `orientation` 时，`/ocr` 和 `/document` 是否矫正旋转了 90/180/270° 的页面 |
+| `OCR__Preload` | 空 | 启动时加载的模型，逗号分隔，或 `all`。取值与 `GET /api/v1/models` 中的 id 相同：`tiny`、`small`、`medium`、`orientation`、`layout`、`table`、`seal`、`unwarp` 和各语种代码。全部加载完成后 `/health/ready` 才返回 200。`layout` 常驻约 1 GB 内存 |
+| `OCR__MaxUploadBytes` | `20971520`（20 MB） | 上传大小上限（字节），超出返回 413 |
+| `OCR__MaxImagePixels` | `40000000` | 图片像素上限（宽 × 高），超出返回 422 |
+| `OCR__MaxConcurrency` | `4` | 同时执行的推理请求数 |
+| `OCR__MaxQueue` | `64` | 可以排队等待的请求数；再多则返回 503 并带 `Retry-After` |
+| `OCR__ApiKey` | 空 | 设置后，`/api/*` 需要 `X-API-Key: <key>` 或 `Authorization: Bearer <key>`，Web 界面会提示输入。`/health/*`、`/openapi` 和 `/scalar` 不受限 |
+| `OCR__Backend` | `Auto` | 推理后端：`Auto`、`Cpu`、`Vulkan` 或 `Metal` |
+| `OCR__LineWorkerCount` | `0`（自动） | 每个 OCR 请求中文本行分类 / 识别的并行数 |
+| `OCR__DetIntraOpThreads` | `0`（自动） | 检测模型的算子线程数 |
+| `OCR__UseDirectionClassification` | `true` | OCR 中是否做文本行 180° 方向分类 |
 
-## HTTP API 参考
+没有预加载的模型在首次使用时加载；也可以调用 `POST /api/v1/models/{id}/load` 或在“系统状态”页提前加载。
 
-### `GET /health`
+## HTTP API
 
-返回服务健康状态与当前已加载到内存的模型列表：
+所有接口都在 `/api/v1` 下。包含全部字段和结构的同一份参考也在 `/scalar` 上提供。
+
+### 发送图片
+
+每个推理接口都接受两种方式：
+
+- `multipart/form-data`：图片放在 `file` 字段，选项作为其它字段：
+
+  ```bash
+  curl -F file=@page.jpg --form-string model=small http://localhost:8080/api/v1/ocr
+  ```
+
+- 图片本身作为请求体（`image/*` 或 `application/octet-stream`），选项放在查询字符串里：
+
+  ```bash
+  curl -H "Content-Type: image/jpeg" --data-binary @page.jpg "http://localhost:8080/api/v1/ocr?model=small"
+  ```
+
+布尔值接受 `true` / `false` / `1` / `0`。未知字段会返回 400，拼错的选项不会被悄悄忽略。文本值请用 `--form-string` 而不是 `-F`：curl 会把 `-F` 中以 `@` 或 `<` 开头的值当成文件。
+
+支持 JPEG、PNG、WebP、BMP、GIF 和 TIFF，会应用 EXIF 方向。
+
+### 坐标
+
+- 几何信息同时给出两种形式：`polygon`（`[[x, y], …]`；文本行从文字起点开始顺时针）和 `bbox`（`[x1, y1, x2, y2]`）。
+- 坐标是上传图片（应用 EXIF 方向后）的像素坐标。`page.coordinateSpace` 说明坐标所在的图片：
+  - `source`：上传的图片。用 `orientation=true` 转正页面时也是如此，结果会映射回原图。
+  - `unwarped`：`unwarp=true` 时，为展平后的页面。传 `returnImage=true` 可以在 `page.image` 中拿到这张页面的 JPEG。
+- `/document` 中区域轮廓是页面坐标；区域内的文本行、表格单元格和印章轮廓相对该区域矫正后的裁剪图（`crop: {width, height}`）。
+
+### 响应
+
+每个响应都带 `page` 和 `timings`：
+
+```json
+"page": { "width": 500, "height": 500, "coordinateSpace": "source", "unwarped": false },
+"timings": { "queueMs": 0.2, "decodeMs": 18.2, "inferenceMs": 191, "totalMs": 213.5 }
+```
+
+做了方向矫正时会有 `page.orientation`（`{degrees, score}`）。`timings` 还可能包含 `orientationMs`、`unwarpMs` 和 `layoutMs`，同样的耗时也写在 `Server-Timing` 响应头里。每个响应都带 `X-Request-Id`（客户端传入的会原样沿用）。
+
+<a id="errors"></a>
+
+### 错误
+
+错误一律是 `application/problem+json`（RFC 9457）：
 
 ```json
 {
-  "status": "ok",
-  "defaultModel": "tiny",
-  "loadedModels": ["tiny"],
-  "documentOrientationLoaded": false,
-  "buildConfiguration": "Release",
-  "loadedExtensions": ["layout", "korean"],
-  "loadedLanguagePipelines": ["tiny:korean"],
-  "backend": "Auto"
+  "type": "https://github.com/sdcb/SimdPaddleOCR/blob/main/docs/en/docker.md#errors",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "One or more fields are invalid; see errors.",
+  "code": "invalid_argument",
+  "errors": { "model": ["Must be one of tiny, small, medium."] },
+  "traceId": "0HNQLONLQGDU4:00000001"
 }
 ```
 
-`loadedExtensions` 列出已加载的扩展模型（`layout` / `table` / `unwarp` / `seal` / 语种代码）；`loadedLanguagePipelines` 列出已加载的整页多语种流水线（`model:language`）；`backend` 是配置的 `OCR__Backend`。
+程序请按 `code` 判断；`detail` 是给人看的英文说明。`traceId` 与 `X-Request-Id` 响应头相同，服务端日志里也能查到。
 
-### `GET /api/ocr/models`
+| 状态码 | `code` | 场景 |
+| --- | --- | --- |
+| 400 | `invalid_argument` | 字段非法或未知，`errors` 中给出字段名 |
+| 401 | `unauthorized` | 设置了 `OCR__ApiKey`，但没传 Key 或 Key 错误 |
+| 404 | `not_found` | 接口或模型 id 不存在 |
+| 405 | `method_not_allowed` | HTTP 方法不对，`Allow` 响应头给出正确的方法 |
+| 413 | `payload_too_large` | 上传超过 `OCR__MaxUploadBytes` |
+| 415 | `unsupported_media_type` | 既不是带 `file` 的 multipart，也不是图片请求体 |
+| 422 | `image_decode_failed` | 图片无法解码 |
+| 422 | `image_too_large` | 图片超过 `OCR__MaxImagePixels` |
+| 503 | `server_busy` | 队列已满，请在 `Retry-After` 秒后重试 |
+| 500 | `internal_error` | 意外错误，细节只写在服务端日志里 |
 
-列出可用模型与默认模型：
+### 接口一览
 
-```json
-{
-  "models": ["tiny", "small", "medium"],
-  "default": "tiny",
-  "languages": ["korean", "eslav", "cyrillic", "arabic", "th", "el", "devanagari", "ta", "te", "latin", "en"],
-  "characterPresets": ["digits", "ascii"]
-}
-```
+| 方法 | 路径 | |
+| --- | --- | --- |
+| POST | `/api/v1/ocr` | 识别图片上的全部文字 |
+| POST | `/api/v1/document` | 解析文档页面：按阅读顺序的区域、全文和 Markdown |
+| POST | `/api/v1/layout` | 版面区域与阅读顺序 |
+| POST | `/api/v1/table` | 把一张表格识别为 HTML |
+| POST | `/api/v1/seal` | 圆形、椭圆形印章的文字 |
+| POST | `/api/v1/unwarp` | 展平拍摄的页面 |
+| POST | `/api/v1/orientation` | 页面旋转角度：0、90、180 或 270° |
+| POST | `/api/v1/detect` | OCR 第 1 步：文本行框 |
+| POST | `/api/v1/classify` | OCR 第 2 步：裁出的文本行是否倒置 |
+| POST | `/api/v1/recognize` | OCR 第 3 步：识别裁好的单行文字 |
+| GET | `/api/v1/system` | 版本、运行时、CPU、内存、限制、队列 |
+| GET | `/api/v1/models` | 模型及其状态、语种、默认值 |
+| POST | `/api/v1/models/{id}/load` | 立即加载模型 |
+| GET | `/health/live` | 进程能处理请求时返回 200 |
+| GET | `/health/ready` | `OCR__Preload` 中的模型加载完成后返回 200，之前返回 503 |
 
-`languages` 是 `language` 字段可用的 PP-OCRv5 语种（另外 `zh` 表示中文 PP-OCRv6）；`characterPresets` 是 `characterPreset` 字段可用的白名单预设。
+#### `POST /api/v1/ocr`
 
-### `POST /api/ocr`
-
-`multipart/form-data` 上传图片并返回完整 OCR 识别结果：
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 图片文件（JPEG / PNG / WebP / BMP / GIF / TIFF 等，自动应用 EXIF 方向） |
-| `model` | string | 否 | `tiny` / `small` / `medium`，省略则使用 `OCR__DefaultModel` |
-| `characters` | boolean | 否 | 为 `true` 时每行额外返回逐字坐标框 `characters`，默认 `false` |
-| `documentOrientation` | boolean | 否 | 为 `true` 时先检测 0°/90°/180°/270° 整页方向并自动扶正后再 OCR，返回 `documentOrientation` 字段且检测框自动映射回原图坐标；省略则使用 `OCR__DefaultDocumentOrientation`（默认 `false`） |
-| `unwarp` | boolean | 否 | 为 `true` 时（方向校正之后）先用 UVDoc 展平再 OCR。展平后坐标无法映射回原图，响应额外返回 `processedImage`（JPEG base64），`lines` 的坐标相对这张图 |
-| `language` | string | 否 | `zh`（中文 PP-OCRv6）或 PP-OCRv5 语种代码；语种代码用 `model` 的 v6 检测 + 该语种识别（每个 `model:language` 组合首次使用时加载）。省略则使用 `OCR__DefaultLanguage`（空则为 `zh`） |
-| `characterPreset` | string | 否 | 字符白名单预设：`digits`（0-9）或 `ascii`（可打印 ASCII），不能与 `allowedCharacters` 同时传 |
-| `allowedCharacters` | string | 否 | 白名单：只允许输出这些字符（最长 20000 字符） |
-| `blockedCharacters` | string | 否 | 黑名单：永远不输出这些字符，可与白名单同时用 |
-
-字符过滤的规则和准确率见 [配置](options.md#字符白名单--黑名单)。响应里的 `language` 为实际使用的语种（`null` 表示中文 PP-OCRv6）。
-
-#### curl 示例
-
-```bash
-curl -X POST http://localhost:8080/api/ocr \
-  -F "file=@sample.jpg" \
-  -F "model=tiny" \
-  -F "documentOrientation=true" \
-  -F "characters=true"
-
-# 只输出数字
-curl -X POST http://localhost:8080/api/ocr -F "file=@invoice.jpg" -F "characterPreset=digits"
-
-# 自定义白名单（含特殊字符时用 --form-string，避免 curl 把 @ / < 当成文件）
-curl -X POST http://localhost:8080/api/ocr -F "file=@plate.jpg" \
-  --form-string "allowedCharacters=0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-
-# 韩文整页
-curl -X POST http://localhost:8080/api/ocr -F "file=@korean-page.jpg" -F "language=korean"
-
-# 手机拍的文档：先扶正再展平
-curl -X POST http://localhost:8080/api/ocr -F "file=@photo.jpg" \
-  -F "documentOrientation=true" -F "unwarp=true"
-```
-
-启用 `OCR__ApiKey` 时附带请求头：
-
-```bash
-curl -X POST http://localhost:8080/api/ocr \
-  -H "X-API-Key: your-secret-key" \
-  -F "file=@sample.jpg"
-```
-
-### `POST /api/document`
-
-文档解析：可选整页方向校正和展平后，用 `PP-DocLayoutV4` 切分区域，按页面形变矫正裁剪每个区域（与 `PaddleOcrLayoutRectifier.Crop` 相同），再按类别处理：
-
-- `table`：表格分类 + 结构识别 + OCR 合并，输出 HTML；
-- `seal`：印章识别（始终用中文 PP-OCRv6 识别模型）；
-- `image`、`chart`、`header_image`、`footer_image`、`display_formula`、`inline_formula`：不识别，只返回区域；
-- 其余区域（正文、标题、页眉页脚、脚注等）：OCR。
-
-只返回结构化 JSON，不生成 Markdown。首次调用加载版面（约 131 MB，常驻约 1 GB 内存）、表格、印章模型。
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 文档图片 |
-| `model` | string | 否 | `tiny` / `small` / `medium`，用于文字、表格文字和印章识别 |
-| `language` | string | 否 | 文字区域和表格用的语种（同 `POST /api/ocr`） |
-| `documentOrientation` | boolean | 否 | 先做整页方向校正；省略则使用 `OCR__DefaultDocumentOrientation` |
-| `unwarp` | boolean | 否 | 方向校正之后先展平 |
-| `table` | boolean | 否 | 为 `false` 时表格区域按普通文字识别，默认 `true` |
-| `seal` | boolean | 否 | 为 `false` 时跳过印章区域，默认 `true` |
-
-```bash
-curl -X POST http://localhost:8080/api/document -F "file=@page.jpg" -F "documentOrientation=true"
-```
+| 字段 | 取值 | 默认值 |
+| --- | --- | --- |
+| `model` | `tiny` / `small` / `medium` | `OCR__DefaultModel` |
+| `language` | `zh`、`en`、`latin`、`korean`、`eslav`、`cyrillic`、`arabic`、`th`、`el`、`devanagari`、`ta`、`te` | `OCR__DefaultLanguage` |
+| `orientation` | 先把旋转了 90/180/270° 的页面转正 | `OCR__DefaultOrientation` |
+| `unwarp` | 先展平弯曲的页面（坐标改为相对展平后的页面） | `false` |
+| `characters` | 同时返回每个字符的框 | `false` |
+| `characterPreset` | 白名单预设：`digits`（0-9）或 `ascii` | 无 |
+| `allowedCharacters` | 只输出这些字符（不能与 `characterPreset` 同用） | |
+| `blockedCharacters` | 从不输出这些字符 | |
+| `returnImage` | `unwarp=true` 时，在 `page.image` 中返回展平后的页面 | `false` |
 
 ```json
 {
-  "width": 760,
-  "height": 865,
-  "text": "Learning Curve\nOne of the fundamental questions …",
-  "regions": [
-    { "label": "paragraph_title", "kind": "text", "order": 1, "score": 0.971, "box": [33, 335, 154, 352], "polygon": [[x, y], …],
-      "text": "Learning Curve", "lines": [ { "text": "Learning Curve", "score": 0.99, "box": [[x, y], …] } ] },
-    { "label": "table", "kind": "table", "order": null, "score": 0.991, "box": [73, 105, 323, 300], "polygon": [[x, y], …],
-      "text": "Class-count\n11\n…",
-      "table": { "type": "Wireless", "typeScore": 0.80, "structureScore": 0.99, "html": "<html><body><table>…</table></body></html>", "cells": [ { "box": [x1, y1, x2, y2] }, … ] } },
-    { "label": "seal", "kind": "seal", "order": 1, "score": 0.98, "box": […], "polygon": […],
-      "text": "发票专用章\n天津君和缘商贸有限公司", "seal": [ { "text": "发票专用章", "score": 0.99, "detectionScore": 0.98, "polygon": [[x, y], …] } ] }
-  ],
-  "deformation": { "rollDegrees": -0.021, "quadrantConfidence": 1.0, "shearDegrees": -0.545, "keystoneX": -0.001, "keystoneY": 0.0 },
-  "correction": { "kind": "none", "quarterTurns": 0, "homography": null },
-  "model": "tiny",
-  "language": null,
-  "documentOrientation": { "label": 0, "orientationDegrees": 0, "score": 0.93 },
-  "buildConfiguration": "Release",
-  "elapsedMs": { "decode": 9.1, "orientation": 9.4, "unwarp": null, "layout": 575.4, "regions": 599.0, "total": 1225.3 }
-}
-```
-
-- `regions` 先按阅读顺序 `order` 排列，不参与排序的区域（`order` 为 `null`，如表格、图片、图注）排在后面，保持模型输出顺序；`text` 是所有区域文字按这个顺序拼接的结果。
-- `kind` 是处理方式：`text`、`table`、`seal`，或 `skipped`（不识别的类别，或区域为空）。
-- 区域的 `box` / `polygon` 是处理后整页的坐标；区域内 `lines`、`table.cells`、`seal[].polygon` 的坐标相对该区域的裁剪图。
-- 页面经过旋转或展平时额外返回 `processedImage`（JPEG base64），所有坐标都相对这张图。
-
-### `POST /api/ocr/orientation`
-
-独立执行整页文档方向分类（`PP-LCNet_x1_0_doc_ori`，0° / 90° / 180° / 270°）：
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 图片文件（自动应用 EXIF 方向） |
-
-```bash
-curl -X POST http://localhost:8080/api/ocr/orientation \
-  -F "file=@rotated.jpg"
-```
-
-响应示例：
-
-```json
-{
-  "label": 1,
-  "orientationDegrees": 90,
-  "score": 0.9998,
-  "width": 669,
-  "height": 841,
-  "buildConfiguration": "Release",
-  "elapsedMs": { "decode": 3.2, "inference": 9.8, "total": 13.1 }
-}
-```
-
-> `orientationDegrees` 表示页面相对正向的顺时针偏转角度，同时也是调用 `PaddleOcrDocumentRotation.Rotate` 将页面扶正所需的逆时针旋转角度。
-
-### `POST /api/ocr/detect`
-
-仅执行文本检测（DET），与 `POST /api/ocr` 共享同一个已加载的 `PaddleOcrAll` 检测模型权重（零额外内存开销）：
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 图片文件 |
-| `model` | string | 否 | `tiny` / `small` / `medium`，省略则使用 `OCR__DefaultModel` |
-
-```bash
-curl -X POST http://localhost:8080/api/ocr/detect \
-  -F "file=@sample.jpg" \
-  -F "model=tiny"
-```
-
-### `POST /api/ocr/classify`
-
-仅执行文本行 0° / 180° 方向分类（CLS），输入为单行裁剪图片；默认直接复用已加载 `PaddleOcrAll` 的分类器权重（若 `OCR__UseDirectionClassification=false` 则自动按需加载独立分类器）：
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 单行文本裁剪图 |
-
-```bash
-curl -X POST http://localhost:8080/api/ocr/classify \
-  -F "file=@line-crop.png"
-```
-
-### `POST /api/ocr/recognize`
-
-仅执行单行文本识别（REC），输入为单行裁剪图片，与 `POST /api/ocr` 共享同一个已加载的 `PaddleOcrAll` 识别模型权重（零额外内存开销）：
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 单行文本裁剪图 |
-| `model` | string | 否 | `tiny` / `small` / `medium`，省略则使用 `OCR__DefaultModel` |
-| `characters` | boolean | 否 | 为 `true` 时额外返回逐字坐标框 `characters`，默认 `false` |
-| `language` | string | 否 | PP-OCRv5 语种：`korean`、`eslav`、`cyrillic`、`arabic`、`th`、`el`、`devanagari`、`ta`、`te`、`latin`、`en`。传入时忽略 `model`，响应的 `model` 为 `v5-<语种>`；`zh` 强制用中文 `model`；省略则使用 `OCR__DefaultLanguage`（空则用中文 `model`）。阿拉伯文等从右往左的文字按逻辑顺序返回 |
-| `characterPreset` / `allowedCharacters` / `blockedCharacters` | string | 否 | 字符白名单 / 黑名单，同 `POST /api/ocr` |
-
-```bash
-curl -X POST http://localhost:8080/api/ocr/recognize \
-  -F "file=@line-crop.png" \
-  -F "model=tiny" \
-  -F "characters=true"
-
-# 韩文单行
-curl -X POST http://localhost:8080/api/ocr/recognize \
-  -F "file=@korean-line.png" \
-  -F "language=korean"
-```
-
-### `POST /api/ocr/layout`
-
-版面分析（`PP-DocLayoutV4`）：把整页文档切成 25 类区域（`text`、`paragraph_title`、`doc_title`、`table`、`image`、`display_formula`、`seal`、`header`、`footer` 等），并给出阅读顺序和页面形变；列表顺序与 PaddleX 3.8 相同（以下为 `test/assets/v3/layout.jpg` 的前 4 个区域）。首次调用加载约 131 MB 的模型，常驻约 1 GB 内存。
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 整页文档图片 |
-
-```bash
-curl -X POST http://localhost:8080/api/ocr/layout -F "file=@page.jpg"
-```
-
-```json
-{
-  "width": 760,
-  "height": 865,
-  "regions": [
-    { "label": "figure_title", "classId": 7, "score": 0.976, "box": [33, 18, 362, 79], "polygon": [[33.4, 18.3], [362.0, 18.2], [362.1, 79.1], [33.5, 79.3]], "order": null },
-    { "label": "table", "classId": 21, "score": 0.991, "box": [73, 105, 323, 300], "polygon": [[73.3, 105.4], [323.0, 106.5], [323.3, 299.7], [73.7, 298.7]], "order": null },
-    { "label": "figure_title", "classId": 7, "score": 0.976, "box": [385, 18, 715, 78], "polygon": [[385.0, 18.4], [714.8, 18.2], [714.9, 78.3], [385.0, 78.5]], "order": null },
-    { "label": "table", "classId": 21, "score": 0.994, "box": [436, 105, 665, 315], "polygon": [[436.3, 104.8], [665.2, 105.3], [665.3, 314.7], [436.4, 314.2]], "order": null }
-  ],
-  "deformation": { "rollDegrees": -0.021, "quadrantConfidence": 1.0, "shearDegrees": -0.545, "keystoneX": -0.001, "keystoneY": 0.0 },
-  "correction": { "kind": "none", "quarterTurns": 0, "homography": null },
-  "buildConfiguration": "Release",
-  "elapsedMs": { "decode": 6.2, "inference": 540.0, "total": 546.5 }
-}
-```
-
-`order` 是从 1 开始的阅读顺序；标题、表格、图片、页眉页脚等不参与排序的区域为 `null`（与 PaddleX 一致）。`polygon` 是模型给每个区域预测的四边形（左上起顺时针，不裁剪到图像内）。
-
-`deformation` 是模型估计的页面旋转、剪切和透视；`correction` 是按 PaddleOCR-VL 默认阈值（象限置信度 ≥ 0.9，残余旋转、剪切或透视 ≥ 2°）规划的区域矫正方式，与库里的 `PaddleOcrLayoutRectifier` 相同：
-
-- `none`：形变可以忽略，直接按 `box` 裁剪；
-- `quarter_turn`：页面整体转了 90° 的倍数，裁剪后再逆时针旋转 `quarterTurns` 次（无损）；
-- `homography`：页面歪斜或有透视，每个区域都经 `homography`（原图像素到矫正后像素；每个区域再各自平移、缩放）重采样拉正。
-
-服务只返回规划结果；要拿到矫正后的区域图，在客户端用同样的矩阵变换，或者在 .NET 里直接调用 `PaddleOcrLayoutRectifier.Crop`。
-
-### `POST /api/ocr/table`
-
-表格识别：输入一张表格裁剪图（可先用 `/api/ocr/layout` 找到 `table` 区域再裁剪），依次执行有线 / 无线表分类（`PP-LCNet_x1_0_table_cls`）、表格结构识别（`SLANet_plus`）和中文 OCR，再把文字填进单元格，返回完整 HTML。
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 表格裁剪图 |
-| `model` | string | 否 | 读取单元格文字用的中文模型 `tiny` / `small` / `medium`，省略则使用 `OCR__DefaultModel` |
-
-```bash
-curl -X POST http://localhost:8080/api/ocr/table -F "file=@table.png" -F "model=small"
-```
-
-```json
-{
-  "type": "Wireless",
-  "typeScore": 0.80,
-  "structureScore": 0.99,
-  "html": "<html><body><table><tr><td>Item</td><td>Qty</td>…</tr>…</table></body></html>",
-  "structureHtml": "<html><body><table><tr><td></td><td></td>…",
-  "cells": [ { "box": [x1, y1, x2, y2] }, … ],
-  "ocrLines": 22,
-  "model": "small",
-  "buildConfiguration": "Release",
-  "elapsedMs": { "decode": 15.1, "inference": 52.5, "total": 67.6 }
-}
-```
-
-### `POST /api/ocr/unwarp`
-
-文档展平（`UVDoc`）：把拍照时弯曲、褶皱、透视变形的文档展平，默认**直接返回图片**（与输入同尺寸）。各阶段耗时写在响应头 `X-Elapsed-Ms`（如 `decode=11.4;inference=116.4;total=276.2`）。上限 1600 万像素。
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 文档照片 |
-| `format` | string | 否 | `png`（默认）、`jpeg`，或 `json`：返回 `{ "image": { "width", "height", "contentType": "image/jpeg", "base64" }, "buildConfiguration", "elapsedMs" }` |
-
-```bash
-curl -X POST http://localhost:8080/api/ocr/unwarp -F "file=@photo.jpg" -o unwarped.png
-```
-
-展平后的图片可以再交给 `POST /api/ocr` 识别，或直接在 `POST /api/ocr` / `POST /api/document` 里传 `unwarp=true`。
-
-### `POST /api/ocr/seal`
-
-印章文字识别：检测圆形 / 椭圆形印章上的文字区域（`PP-OCRv4_mobile_seal_det`），把弧形文字沿轮廓展开成水平长条，再用中文识别模型识别。
-
-| 表单字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file` | file | 是 | 含印章的图片 |
-| `model` | string | 否 | 识别用的中文模型 `tiny` / `small` / `medium`，省略则使用 `OCR__DefaultModel`；印章文字建议用 `medium` |
-
-```bash
-curl -X POST http://localhost:8080/api/ocr/seal -F "file=@seal.png" -F "model=medium"
-```
-
-```json
-{
+  "text": "纯臻营养护发素\n产品信息/参数\n…",
   "lines": [
-    { "text": "天津君和缘商贸有限公司", "score": 0.99, "detectionScore": 0.97, "polygon": [[x, y], …] },
-    { "text": "发票专用章", "score": 0.99, "detectionScore": 0.98, "polygon": [[x, y], …] }
+    {
+      "text": "纯臻营养护发素",
+      "score": 0.9995,
+      "polygon": [[23, 33], [307, 33], [307, 74], [23, 74]],
+      "bbox": [23, 33, 307, 74],
+      "detectionScore": 0.9402,
+      "angle": 0,
+      "angleScore": 1
+    }
   ],
-  "model": "medium",
-  "buildConfiguration": "Release",
-  "elapsedMs": { "decode": 5.2, "inference": 86.4, "total": 92.1 }
+  "page": { "width": 500, "height": 500, "coordinateSpace": "source", "unwarped": false },
+  "model": "tiny",
+  "language": "zh",
+  "timings": { "queueMs": 0.2, "decodeMs": 18.2, "inferenceMs": 191, "totalMs": 213.5 }
 }
 ```
+
+倒置的行 `angle` 为 180。`characters=true` 时每行带 `characters: [{text, score, polygon, bbox}]`。没有剩下任何文字的行（例如字符过滤去掉了全部字符）不会返回。
+
+```bash
+# 只要数字
+curl -F file=@meter.jpg --form-string characterPreset=digits http://localhost:8080/api/v1/ocr
+
+# 整页韩文
+curl -F file=@korean.png --form-string language=korean http://localhost:8080/api/v1/ocr
+
+# 手机拍的文档：转正、展平，并返回展平后的页面
+curl -F file=@photo.jpg --form-string orientation=true --form-string unwarp=true \
+  --form-string returnImage=true http://localhost:8080/api/v1/ocr
+```
+
+#### `POST /api/v1/document`
+
+字段：`model`、`language`、`orientation`、`unwarp` 和 `returnImage` 与 `/ocr` 相同，另有：
+
+| 字段 | 含义 | 默认值 |
+| --- | --- | --- |
+| `tables` | 把表格区域识别为表格（HTML）；`false` 时按文字读取 | `true` |
+| `seals` | 识别印章区域；`false` 时跳过 | `true` |
+
+```json
+{
+  "text": "Learning Curve\n\nOne of the fundamental questions related to any dataset is …",
+  "markdown": "## Learning Curve\n\nOne of the fundamental questions …\n\n<table>…</table>\n",
+  "regions": [
+    {
+      "label": "paragraph_title",
+      "kind": "text",
+      "order": 1,
+      "score": 0.971,
+      "polygon": [[34.2, 329.9], [144.1, 329.8], [144.1, 346.1], [34.2, 346.1]],
+      "bbox": [34.2, 329.8, 144.1, 346.1],
+      "text": "Learning Curve",
+      "crop": { "width": 110, "height": 16 },
+      "lines": [{ "text": "Learning Curve", "score": 0.9347, "polygon": [[7, 2], [103.1, 3], [103.1, 14], [7, 14]], "bbox": [6.9, 2, 103.1, 14] }]
+    }
+  ],
+  "layout": { "deformation": { "rollDegrees": -0.02, "shearDegrees": -0.55, … }, "correction": { "kind": "none", "quarterTurns": 0 } },
+  "page": { "width": 760, "height": 865, "coordinateSpace": "source", "unwarped": false },
+  "model": "tiny",
+  "language": "zh",
+  "timings": { "queueMs": 0, "decodeMs": 10.3, "layoutMs": 675.2, "inferenceMs": 626.4, "totalMs": 1323.3 }
+}
+```
+
+- `regions` 先按阅读顺序排列（`order` 从 1 开始），再列出阅读流之外的区域（`order: null`，例如页码）。
+- `kind` 表示区域的读取方式：`text`、`table`（带 `table: {type, html, cells, …}`）、`seal`（带 `seal: [lines]`）或 `skipped`（图片、图表、公式）。
+- 区域的 `text` 保留 OCR 的逐行结果；整页 `text` 把每个文字区域连成一段，并去掉页眉、页脚和页码。
+- `markdown`：`doc_title` 转为 `#`，`paragraph_title` 转为 `##`；表格为 HTML 块，印章为引用块，跳过的区域写成 HTML 注释。OCR 文本中的 Markdown 字符会被转义。
+
+#### `POST /api/v1/layout`
+
+没有字段。返回 PP-DocLayoutV4 的区域（25 类），含 `label`、`classId`、`score`、`order`、`polygon` 和 `bbox`；`layout` 中给出测得的页面形变和规划的矫正方式。
+
+#### `POST /api/v1/table`
+
+字段：`model`。用于只含一张表格的图片；页面中的表格请用 `/document`。
+
+```json
+{
+  "type": "wired",
+  "typeScore": 0.8448,
+  "structureScore": 0.9999,
+  "html": "<html><body><table><tr><td colspan=\"4\">CRuncover</td></tr>…</table></body></html>",
+  "structureHtml": "<html><body><table><tr><td colspan=\"4\"></td></tr>…",
+  "cells": [{ "polygon": [[6, 1], [542, 1], [542, 28], [6, 28]], "bbox": [5, 1, 542, 28] }],
+  "text": "CRuncover\nDres\n…",
+  …
+}
+```
+
+`type` 为 `wired`（有框线）或 `wireless`（无框线）。`html` 已把文字填入单元格；`structureHtml` 是不含文字的结构。
+
+#### `POST /api/v1/seal`
+
+字段：`model`（`medium` 识别印章效果最好）。返回 `text` 和 `lines: [{text, score, detectionScore, polygon, bbox}]`，每条弧形文字带一项。
+
+#### `POST /api/v1/unwarp`
+
+字段：`format`。`png`（默认）或 `jpeg` 时响应体就是展平后的图片，耗时在 `Server-Timing` 里；`json` 时返回 `{"image": {"contentType", "width", "height", "data"}, "page", "timings"}`，`data` 是 base64 的 JPEG。结果与输入尺寸相同。
+
+```bash
+curl -F file=@photo.jpg -o flat.png http://localhost:8080/api/v1/unwarp
+```
+
+#### `POST /api/v1/orientation`
+
+没有字段。返回 `{"degrees": 270, "score": 0.927, …}`：页面顺时针旋转了 `degrees` 度，逆时针转回同样的角度即为正向。
+
+#### `POST /api/v1/detect`、`/classify`、`/recognize`
+
+`/ocr` 的三个阶段，适合自己裁图或做缓存的流水线。
+
+- `/detect`（字段 `model`）：`boxes: [{score, polygon, bbox}]`。
+- `/classify`（没有字段，输入一行裁好的文字）：`{"angle": 0 | 180, "score"}`。
+- `/recognize`（输入一行裁好的文字；字段 `model`、`language`、`characters`、`characterPreset`、`allowedCharacters`、`blockedCharacters`）：`{"text", "score", …}`。
+
+#### `GET /api/v1/system`、`GET /api/v1/models`、`POST /api/v1/models/{id}/load`
+
+`/system` 返回版本、运行时、CPU（型号、核数、指令集）、配置的后端、内存、限制、推理队列（`active`、`queued`、`completed`、`rejected`、`canceled`、`faulted`、`averageMs`），以及是否需要 API Key。
+
+`/models` 列出每个模型的 `id`、`kind`、`name`、`status`（`unloaded` / `loading` / `loaded` / `failed`）、`sizeBytes` 和 `loadMs`，以及带英文名和本族语名的语种、字符预设和默认值。
+
+`/models/{id}/load` 在模型加载完成后返回；已加载的模型立即返回。
 
 ### 客户端示例
 
-#### Python 示例
+#### Python
 
 ```python
 import requests
 
-with open("sample.jpg", "rb") as f:
-    resp = requests.post(
-        "http://localhost:8080/api/ocr",
+with open("page.jpg", "rb") as f:
+    response = requests.post(
+        "http://localhost:8080/api/v1/document",
         files={"file": f},
-        data={"model": "tiny", "characters": "false"},
-        timeout=30,
+        data={"model": "small"},
+        # headers={"X-API-Key": "your-secret-key"},
+        timeout=60,
     )
-resp.raise_for_status()
-data = resp.json()
-print(data["text"])
+if not response.ok:
+    problem = response.json()
+    raise RuntimeError(f"{problem['code']}: {problem['detail']}")
+print(response.json()["markdown"])
 ```
 
-#### C# 示例
+#### C#
 
 ```csharp
-using var http = new HttpClient();
-using var form = new MultipartFormDataContent();
-form.Add(new ByteArrayContent(await File.ReadAllBytesAsync("sample.jpg")), "file", "sample.jpg");
-form.Add(new StringContent("tiny"), "model");
+using System.Text.Json;
 
-using var resp = await http.PostAsync("http://localhost:8080/api/ocr", form);
-resp.EnsureSuccessStatusCode();
-Console.WriteLine(await resp.Content.ReadAsStringAsync());
+using HttpClient http = new() { BaseAddress = new Uri("http://localhost:8080") };
+// http.DefaultRequestHeaders.Add("X-API-Key", "your-secret-key");
+using MultipartFormDataContent form = new()
+{
+    { new StreamContent(File.OpenRead("page.jpg")), "file", "page.jpg" },
+    { new StringContent("small"), "model" },
+};
+using HttpResponseMessage response = await http.PostAsync("/api/v1/ocr", form);
+response.EnsureSuccessStatusCode();
+using JsonDocument result = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+Console.WriteLine(result.RootElement.GetProperty("text").GetString());
 ```
+
+Web 界面的 API 页（`/developers`）为每个接口生成 curl、Python、C# 和 JavaScript 代码；每个工作台也会显示当前这次运行对应的请求。
+
+## 从 2.x 升级
+
+3.0 换了一套 API，旧路由已删除：
+
+| 2.x | 3.0 |
+| --- | --- |
+| `GET /health` | `GET /health/live`、`GET /health/ready`；状态详情见 `GET /api/v1/system` |
+| `GET /api/ocr/models` | `GET /api/v1/models` |
+| `POST /api/ocr` | `POST /api/v1/ocr`（`documentOrientation` 改名为 `orientation`） |
+| `POST /api/document` | `POST /api/v1/document` |
+| `POST /api/ocr/{orientation,detect,classify,recognize,layout,table,unwarp,seal}` | `POST /api/v1/{同名}` |
+
+- 错误改为带 `code` 的 problem 文档，不再是 `{"error": "…"}`。
+- 几何信息统一为 `polygon` + `bbox`，不再用 `box`。
+- 页面旋转时，`/api/v1/document` 的区域轮廓也会映射回上传的图片。
+- `buildConfiguration` 从每个响应移到了 `/api/v1/system`。
+- 配置：`OCR__PreloadModels`、`OCR__PreloadExtensions` 和 `OCR__PreloadDocumentOrientation` 合并为 `OCR__Preload`；`OCR__DefaultDocumentOrientation` 改名为 `OCR__DefaultOrientation`；`OCR__DefaultLanguage` 默认值为 `zh`。新增 `OCR__MaxConcurrency` 和 `OCR__MaxQueue`。
 
 ## 本地构建镜像（无需 Dockerfile）
 
-本项目直接通过 .NET 10 SDK 的 `PublishContainer` 构建镜像：
+镜像由 .NET SDK 的 `PublishContainer` 目标直接构建。构建时会用 npm 构建 Web 界面，所以 `PATH` 上需要 Node.js 22 或更高版本：
 
 ```bash
-# 构建并加载到本地 Docker daemon
-dotnet publish examples/SimdCodecs.AspNetCore/SimdCodecs.AspNetCore.csproj \
-  -c Release \
-  /t:PublishContainer \
-  -p:ContainerImageTag=local
+dotnet publish examples/SimdPaddleOCR.Server -c Release /t:PublishContainer -p:ContainerImageTag=local
+docker run --rm -p 8080:8080 sdcb/simdpaddleocr:local
 ```
+
+开发 Web 界面时，用 `dotnet run --project examples/SimdPaddleOCR.Server -p:WebBuild=false` 启动服务（端口 5180），再在 `examples/SimdPaddleOCR.Server/web` 下运行 `npm run dev`；Vite 会把 API 请求转发给服务端。

@@ -23,7 +23,7 @@
     <File Path="build/02-publish-proget-nuget.linq" />
   </Folder>
   <Folder Name="/examples/">
-    <Project Path="examples/SimdCodecs.AspNetCore/SimdCodecs.AspNetCore.csproj" />
+    <Project Path="examples/SimdPaddleOCR.Server/SimdPaddleOCR.Server.csproj" />
     <Project Path="examples/SkiaSharp.Avalonia/SkiaSharp.Avalonia.csproj" />
     <Project Path="examples/OpenCvSharp5.Wpf/OpenCvSharp5.Wpf.csproj" />
     <Project Path="examples/SystemDrawing.WinForms/SystemDrawing.WinForms.csproj" />
@@ -33,6 +33,7 @@
     <Project Path="test/Sdcb.SimdPaddleOCR.Tests/Sdcb.SimdPaddleOCR.Tests.csproj" />
     <Project Path="test/Sdcb.SimdPaddleOCR.TestReport/Sdcb.SimdPaddleOCR.TestReport.csproj" />
     <Project Path="test/Sdcb.SimdPaddleOCR.UnitTests/Sdcb.SimdPaddleOCR.UnitTests.csproj" />
+    <Project Path="test/SimdPaddleOCR.Server.Tests/SimdPaddleOCR.Server.Tests.csproj" />
     <Project Path="test/Sdcb.SimdPaddleOCR.WasmBench/Sdcb.SimdPaddleOCR.WasmBench.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,85 @@
+name: server
+
+on:
+  push:
+    paths:
+      - src/**
+      - external/**
+      - examples/SimdPaddleOCR.Server/**
+      - examples/sample.jpg
+      - test/SimdPaddleOCR.Server.Tests/**
+      - test/assets/v3/**
+      - Directory.Build.props
+      - Directory.Build.targets
+      - .github/workflows/server.yml
+  pull_request:
+    paths:
+      - src/**
+      - external/**
+      - examples/SimdPaddleOCR.Server/**
+      - examples/sample.jpg
+      - test/SimdPaddleOCR.Server.Tests/**
+      - test/assets/v3/**
+      - Directory.Build.props
+      - Directory.Build.targets
+      - .github/workflows/server.yml
+  workflow_dispatch:
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      WEB: examples/SimdPaddleOCR.Server/web
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: true }
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: examples/SimdPaddleOCR.Server/web/package-lock.json
+
+      # without CJK fonts the Chinese screenshots render as boxes
+      - name: Install CJK fonts
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-cjk
+
+      - name: Web app (lint, unit tests, build)
+        working-directory: ${{ env.WEB }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run test
+          npm run build
+          git diff --exit-code -- src/api/schema.d.ts
+
+      - name: Server tests
+        run: dotnet test test/SimdPaddleOCR.Server.Tests -c Release --nologo -p:WebBuild=false
+
+      - name: Publish the server
+        run: dotnet publish examples/SimdPaddleOCR.Server -c Release -p:WebBuild=false -o artifacts/server --nologo
+
+      # the runner image ships Microsoft Edge, the default channel in playwright.config.ts
+      - name: End-to-end tests and screenshots
+        working-directory: ${{ env.WEB }}
+        run: npx playwright test
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-screenshots
+          path: ${{ env.WEB }}/test-results/screenshots
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            ${{ env.WEB }}/playwright-report
+            ${{ env.WEB }}/test-results
+          if-no-files-found: ignore

@@ -1,0 +1,104 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SimdPaddleOCR.Server</RootNamespace>
+    <Version>$(SdcbSimdPaddleOCRVersion)</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableSdkContainerSupport>true</EnableSdkContainerSupport>
+    <ContainerRepository>sdcb/simdpaddleocr</ContainerRepository>
+    <ContainerFamily>noble-chiseled</ContainerFamily>
+    <RuntimeIdentifiers Condition="'$(PublishMultiArchContainer)' == 'true'">linux-x64;linux-arm64</RuntimeIdentifiers>
+    <!-- The Vue app (web/) is built by npm into wwwroot/; -p:WebBuild=false skips it (CI builds it once up front). -->
+    <WebBuild Condition="'$(WebBuild)' == ''">true</WebBuild>
+    <WebRoot>$(MSBuildProjectDirectory)\web\</WebRoot>
+    <DefaultItemExcludes>$(DefaultItemExcludes);web\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ContainerLabel Include="org.opencontainers.image.title" Value="SimdPaddleOCR Server" />
+    <ContainerLabel Include="org.opencontainers.image.description" Value="Pure C# PaddleOCR server and web app: PP-OCRv6 text recognition, document parsing (PP-DocLayoutV4), tables to HTML, seals, unwarping and 11 PP-OCRv5 languages. Built on Sdcb.SimdPaddleOCR and Sdcb.SimdCodecs." />
+    <ContainerLabel Include="org.opencontainers.image.source" Value="https://github.com/sdcb/SimdPaddleOCR" />
+    <ContainerLabel Include="org.opencontainers.image.licenses" Value="Apache-2.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SimdPaddleOCR.Server.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sdcb.SimdPaddleOCR\Sdcb.SimdPaddleOCR.csproj" />
+    <ProjectReference Include="..\..\src\models\Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny\Sdcb.SimdPaddleOCR.Models.ChineseV6Tiny.csproj" />
+    <ProjectReference Include="..\..\src\models\Sdcb.SimdPaddleOCR.Models.ChineseV6Small\Sdcb.SimdPaddleOCR.Models.ChineseV6Small.csproj" />
+    <ProjectReference Include="..\..\src\models\Sdcb.SimdPaddleOCR.Models.ChineseV6Medium\Sdcb.SimdPaddleOCR.Models.ChineseV6Medium.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.7.5" />
+    <PackageReference Include="Scalar.AspNetCore" Version="2.16.18" />
+    <PackageReference Include="Sdcb.SimdCodecs" Version="2.1.0" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentOrientation" Version="1.0.0" />
+  </ItemGroup>
+  <!-- 3.0 extension models, loaded on first use. -->
+  <ItemGroup>
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocLayoutV4" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableClassification" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TableStructure" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DocumentUnwarping" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.SealDetection" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ArabicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.CyrillicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.DevanagariV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EastSlavicV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.EnglishV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.GreekV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.KoreanV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.LatinV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TamilV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.TeluguV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+    <PackageReference Include="Sdcb.SimdPaddleOCR.Models.ThaiV5" Version="$(SdcbSimdPaddleOCRModelsV3Version)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      Sample images for the web app, served from /samples/. Copied into wwwroot/ (not linked): static web assets
+      outside publish look a linked file up at its link path under wwwroot/, where it would not exist.
+    -->
+    <WebSample Include="..\sample.jpg;..\..\test\assets\v3\layout.jpg;..\..\test\assets\v3\layout-rot90.jpg;..\..\test\assets\v3\table-wired.jpg;..\..\test\assets\v3\table-wireless.png;..\..\test\assets\v3\seal.png;..\..\test\assets\v3\unwarp.jpg;..\..\test\assets\v3\rec\korean.png" />
+  </ItemGroup>
+
+  <!--
+    Web app build. Incremental: npm ci runs when package-lock.json changes, vite build when anything in web/
+    changes. WebIncludeAssets re-globs wwwroot/ after the build so files created during this build reach the
+    static web assets manifest (the evaluation-time Content glob ran before they existed).
+  -->
+  <ItemGroup>
+    <WebInput Include="web\**" Exclude="web\node_modules\**;web\e2e\**;web\test-results\**;web\playwright-report\**;web\tests\**" />
+  </ItemGroup>
+  <Target Name="WebCheckNode" Condition="'$(WebBuild)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="node --version" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ExitCode" PropertyName="_WebNodeExit" />
+    </Exec>
+    <Error Condition="'$(_WebNodeExit)' != '0'" Text="Building the web app needs Node.js 22+ on PATH (https://nodejs.org). Pass -p:WebBuild=false to build the server without it." />
+  </Target>
+  <Target Name="WebNpmCi" DependsOnTargets="WebCheckNode" Condition="'$(WebBuild)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="web\package-lock.json" Outputs="web\node_modules\.package-lock.json">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(WebRoot)" />
+  </Target>
+  <Target Name="WebBuild" DependsOnTargets="WebNpmCi" Condition="'$(WebBuild)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="@(WebInput)" Outputs="wwwroot\index.html">
+    <Exec Command="npm run build" WorkingDirectory="$(WebRoot)" />
+    <Touch Files="wwwroot\index.html" />
+  </Target>
+  <Target Name="WebIncludeAssets" DependsOnTargets="WebBuild" BeforeTargets="ResolveProjectStaticWebAssets;PublishContainer">
+    <!-- the static web assets manifest needs the folder even without a web build (-p:WebBuild=false) -->
+    <MakeDir Directories="wwwroot" />
+    <!-- after the web build: vite empties wwwroot/ -->
+    <Copy SourceFiles="@(WebSample)" DestinationFolder="wwwroot\samples" SkipUnchangedFiles="true" />
+    <!--
+      Remove by the items' own paths: Remove="wwwroot\**" expands against the disk, so the evaluation-time items
+      for files vite just deleted (old content hashes) would survive it.
+    -->
+    <ItemGroup>
+      <_WebStaleContent Include="@(Content)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('wwwroot'))" />
+      <Content Remove="@(_WebStaleContent)" />
+      <Content Include="wwwroot\**" ExcludeFromSingleFile="true" CopyToPublishDirectory="PreserveNewest" />
+      <_WebStaleContent Remove="@(_WebStaleContent)" />
+    </ItemGroup>
+  </Target>
+</Project>

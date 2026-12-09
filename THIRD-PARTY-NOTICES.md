@@ -31,7 +31,7 @@ respective owners; this project is not endorsed by or affiliated with them.
 
 ## 3.0 model packages
 
-The tests and `examples/SimdCodecs.AspNetCore` reference the `Sdcb.SimdPaddleOCR.Models.*` 3.0
+The tests and `examples/SimdPaddleOCR.Server` reference the `Sdcb.SimdPaddleOCR.Models.*` 3.0
 packages built in <https://github.com/sdcb/SimdPaddleOCR.Models>. They embed PaddlePaddle models, marked
 Apache-2.0 upstream (Copyright (c) PaddlePaddle Authors), with their official `inference.yml` and
 dictionaries:
@@ -72,3 +72,9 @@ licenses and notices, including Avalonia (MIT), SkiaSharp (MIT), OpenCvSharp5
 (Apache-2.0), and Sdcb.SimdCodecs (MIT). Consult
 the corresponding package distributions before redistributing an example
 application.
+
+The web app of `examples/SimdPaddleOCR.Server` (and so the `sdcb/simdpaddleocr` image) bundles these npm
+packages under their own licenses: Vue, vue-router, Pinia, vue-i18n, Reka UI, VueUse, fflate and
+markdown-it (MIT), Lucide and idb (ISC), highlight.js (BSD-3-Clause), DOMPurify (MPL-2.0 or Apache-2.0),
+and the Inter and JetBrains Mono fonts (SIL Open Font License 1.1, via Fontsource). The exact versions
+are in `examples/SimdPaddleOCR.Server/web/package-lock.json`.

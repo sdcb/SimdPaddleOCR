@@ -10,7 +10,7 @@ on:
       - src/**
       - models/**
       - external/**
-      - examples/SimdCodecs.AspNetCore/**
+      - examples/SimdPaddleOCR.Server/**
       - examples/sample.jpg
       - test/assets/v3/*.jpg
       - test/assets/v3/*.png
@@ -62,45 +62,66 @@ jobs:
           echo "tags_display=${display}" >> "${GITHUB_OUTPUT}"
           echo "Publishing sdcb/simdpaddleocr with tags: ${display}"
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: examples/SimdPaddleOCR.Server/web/package-lock.json
+
+      # built once here; the publishes below pass -p:WebBuild=false and pick up wwwroot/
+      - name: Build the web app
+        working-directory: examples/SimdPaddleOCR.Server/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
       - name: Smoke test the HTTP API
         shell: bash
         run: |
           set -euo pipefail
-          dotnet publish examples/SimdCodecs.AspNetCore/SimdCodecs.AspNetCore.csproj -c Release -o "${RUNNER_TEMP}/ocr-app"
-          ASPNETCORE_URLS=http://127.0.0.1:8080 OCR__Backend=Cpu \
-            dotnet "${RUNNER_TEMP}/ocr-app/SimdCodecs.AspNetCore.dll" --contentRoot "${RUNNER_TEMP}/ocr-app" > "${RUNNER_TEMP}/ocr.log" 2>&1 &
+          app="${RUNNER_TEMP}/ocr-app"
+          dotnet publish examples/SimdPaddleOCR.Server -c Release -p:WebBuild=false -o "$app"
+          # the content root (wwwroot/) is the working directory, as in the container
+          (cd "$app" && ASPNETCORE_URLS=http://127.0.0.1:8080 OCR__Backend=Cpu OCR__Preload=tiny \
+            exec dotnet SimdPaddleOCR.Server.dll) > "${RUNNER_TEMP}/ocr.log" 2>&1 &
           trap 'kill %1 || true; echo "--- server log"; tail -n 50 "${RUNNER_TEMP}/ocr.log"' EXIT
           url=http://127.0.0.1:8080
-          for i in $(seq 1 60); do curl -sf "$url/health" > /dev/null && break; sleep 1; done
-          curl -sf "$url/health"; echo
-          curl -sf "$url/samples/layout.jpg" -o /dev/null
+          for i in $(seq 1 120); do curl -sf "$url/health/ready" > /dev/null && break; sleep 1; done
+          curl -sf "$url/health/ready"; echo
+          curl -sf "$url/" | grep -qi '<!doctype html' && echo "ok   web app"
+          curl -sf "$url/samples/layout.jpg" -o /dev/null && echo "ok   samples"
 
-          check() { # name, jq assertion, curl args...
-            local name=$1 assertion=$2 response="${RUNNER_TEMP}/response.json" code; shift 2
+          check() { # name, expected status, jq assertion, curl args...
+            local name=$1 status=$2 assertion=$3 response="${RUNNER_TEMP}/response.json" code; shift 3
             code=$(curl -s -o "$response" -w '%{http_code}' "$@")
-            if [[ "$code" == 200 ]] && jq -e "$assertion" "$response" > /dev/null; then
+            if [[ "$code" == "$status" ]] && jq -e "$assertion" "$response" > /dev/null; then
               echo "ok   $name"
             else
               echo "FAIL $name (HTTP $code): $(head -c 500 "$response")"
               exit 1
             fi
           }
-          check "ocr digits" '(.lines | length) > 0 and all(.lines[].text; test("^[0-9]*$"))' \
-            -F file=@examples/sample.jpg -F characterPreset=digits "$url/api/ocr"
-          check "ocr korean" '.language == "korean"' \
-            -F file=@test/assets/v3/rec/korean.png -F language=korean "$url/api/ocr"
-          check "document" '(.regions | length) > 0 and any(.regions[]; .kind == "table" and (.table.html | length) > 0)' \
-            -F file=@test/assets/v3/layout.jpg -F documentOrientation=true "$url/api/document"
-          check "unwarp json" '.image.contentType == "image/jpeg" and (.image.base64 | length) > 0' \
-            -F file=@test/assets/v3/unwarp.jpg -F format=json "$url/api/ocr/unwarp"
+          check "system" 200 '(.server.version | length) > 0' "$url/api/v1/system"
+          check "ocr digits" 200 '(.lines | length) > 0 and all(.lines[].text; test("^[0-9]+$"))' \
+            -F file=@examples/sample.jpg --form-string characterPreset=digits "$url/api/v1/ocr"
+          check "ocr korean" 200 '.language == "korean" and (.text | length) > 0' \
+            -F file=@test/assets/v3/rec/korean.png --form-string language=korean "$url/api/v1/ocr"
+          check "ocr raw body" 200 '(.lines | length) > 0' \
+            -H 'Content-Type: image/jpeg' --data-binary @examples/sample.jpg "$url/api/v1/ocr"
+          check "document" 200 'any(.regions[]; .kind == "table" and (.table.html | length) > 0) and (.markdown | length) > 0' \
+            -F file=@test/assets/v3/layout.jpg "$url/api/v1/document"
+          check "unwarp json" 200 '.image.contentType == "image/jpeg" and (.image.data | length) > 0' \
+            -F file=@test/assets/v3/unwarp.jpg --form-string format=json "$url/api/v1/unwarp"
+          check "unknown endpoint" 404 '.code == "not_found"' "$url/api/v1/nope"
 
       - name: Build and push multi-arch container image
         env:
           SDK_CONTAINER_REGISTRY_UNAME: sdcb
           SDK_CONTAINER_REGISTRY_PWORD: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          dotnet publish examples/SimdCodecs.AspNetCore/SimdCodecs.AspNetCore.csproj \
+          dotnet publish examples/SimdPaddleOCR.Server \
             -c Release \
+            -p:WebBuild=false \
             /t:PublishContainer \
             -p:PublishMultiArchContainer=true \
             -p:ContainerRegistry=docker.io \

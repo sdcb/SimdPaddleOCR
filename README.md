@@ -181,13 +181,13 @@ using PaddleOcrAll ko = PaddleOcrAll.Load(
 
 四个示例共用 `examples/sample.jpg`：
 
-- `examples/SimdCodecs.AspNetCore`：ASP.NET Core + SimdCodecs，网页上传体验，以及 OCR、方向、检测、分类、识别、版面、表格、展平、印章的 JSON API（文档在 `/scalar`）。
+- `examples/SimdPaddleOCR.Server`：ASP.NET Core 服务 + Vue 3 网页。网页有文字识别、文档解析、表格、印章、展平五个工作台，以及批量处理、本机历史记录、系统状态和 API 代码示例，中英双语、亮暗两套主题；HTTP 接口为 `/api/v1`（文档在 `/scalar`）。构建时会自动执行 `npm ci` 和 `npm run build`，需要 Node.js 22 或更新版本。
 - `examples/SkiaSharp.Avalonia`：Avalonia 桌面示例，SkiaSharp 解码。
 - `examples/OpenCvSharp5.Wpf`：WPF 示例，OpenCvSharp5 解码。
 - `examples/SystemDrawing.WinForms`：.NET 10 Windows / .NET Framework 4.8 双目标 WinForms 示例，使用 `Bitmap`/`LockBits`；运行 `net48` 前请安装 .NET Framework 4.8 Developer Pack，项目平台选择 x64。
 
 ```powershell
-dotnet run --project examples/SimdCodecs.AspNetCore
+dotnet run --project examples/SimdPaddleOCR.Server
 dotnet run --project examples/OpenCvSharp5.Wpf -- path/to/image.jpg
 dotnet run --project examples/SkiaSharp.Avalonia -- path/to/image.jpg
 dotnet run --project examples/SystemDrawing.WinForms --framework net10.0-windows
@@ -198,6 +198,8 @@ Web 示例也有 `linux/amd64` 与 `linux/arm64` 多架构 Docker 镜像，环�
 ```bash
 docker run --rm -p 8080:8080 sdcb/simdpaddleocr:latest
 ```
+
+![SimdPaddleOCR 网页界面：文档解析](https://raw.githubusercontent.com/sdcb/SimdPaddleOCR/main/docs/images/web-zh-light.png)
 
 `Sdcb.SimdPaddleOCR` 还带 11 个 LINQPad 脚本：`simdcodecs` / `document-orientation` / `skiasharp` / `opencvsharp5` / `bitmap` 演示基本 OCR 与整页方向校正，`layout-v3` / `layout-v4` / `table` / `unwarp` / `seal` / `multilingual` 演示文档理解与多语种模型。`bitmap` 同时能在 LINQPad 5 / .NET Framework 4.8 和 .NET 10 上跑。包打了 `linqpad-samples` 标签，免费版也能用。
 
