@@ -52,7 +52,8 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, context, _)
             **Errors.** `application/problem+json` with a stable `code`; see the error table in the docs.
 
             **Limits.** At most OCR:MaxConcurrency requests run at once and OCR:MaxQueue wait; more get 503 with Retry-After.
-            """ + (server.RequiresApiKey ? "\n\n**Authentication.** Send `X-API-Key: <key>` or `Authorization: Bearer <key>`." : ""),
+            """.ReplaceLineEndings("\n") // the raw literal has the checkout's line endings (CRLF on Windows)
+            + (server.RequiresApiKey ? "\n\n**Authentication.** Send `X-API-Key: <key>` or `Authorization: Bearer <key>`." : ""),
         License = new OpenApiLicense { Name = "Apache-2.0", Url = new Uri("https://www.apache.org/licenses/LICENSE-2.0") },
     };
     return Task.CompletedTask;
