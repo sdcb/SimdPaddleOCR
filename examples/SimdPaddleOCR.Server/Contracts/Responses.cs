@@ -78,7 +78,7 @@ public enum CorrectionKind { None, QuarterTurn, Homography }
 
 public sealed record LayoutInfo(
     [property: Description("Page deformation estimated by PP-DocLayoutV4.")] PageDeformation? Deformation,
-    [property: Description("How regions are corrected when cut out, planned from the deformation with the PaddleOCR-VL thresholds.")] PageCorrection Correction);
+    [property: Description("The correction PaddleOCR-VL would apply when cutting regions out, planned from the deformation with its thresholds. Informational: /document reads text on the whole page and cuts tables and seals out uncorrected.")] PageCorrection Correction);
 
 public sealed record LayoutRegion(
     [property: Description("One of the 25 PP-DocLayoutV4 classes, e.g. doc_title, paragraph_title, text, table, image, seal, header, footer.")] string Label,
@@ -144,22 +144,18 @@ public enum RegionKind
     Skipped,
 }
 
-public sealed record CropSize(
-    [property: Description("Width of the corrected region crop.")] int Width,
-    [property: Description("Height of the corrected region crop.")] int Height);
-
 public sealed record RegionLine(
     [property: Description("Line text.")] string Text,
     [property: Description("Recognition confidence, 0 to 1.")] float Score,
-    [property: Description("Line quad in crop coordinates, [[x, y] x 4].")] float[][] Polygon,
-    [property: Description("[x1, y1, x2, y2] in crop coordinates.")] float[] Bbox);
+    [property: Description("Line quad in page coordinates, [[x, y] x 4].")] float[][] Polygon,
+    [property: Description("[x1, y1, x2, y2] in page coordinates.")] float[] Bbox);
 
 public sealed record RegionTable(
     TableType Type,
     float TypeScore,
     float StructureScore,
     [property: Description("Table HTML with the OCR text merged in; cell text is HTML-escaped.")] string Html,
-    [property: Description("One entry per <td>, in crop coordinates.")] TableCell[] Cells);
+    [property: Description("One entry per <td>, in page coordinates.")] TableCell[] Cells);
 
 public sealed record DocumentRegion(
     [property: Description("PP-DocLayoutV4 class, e.g. doc_title, paragraph_title, text, table, seal, image.")] string Label,
@@ -170,10 +166,9 @@ public sealed record DocumentRegion(
     [property: Description("Region outline in page coordinates (see page.coordinateSpace).")] float[][] Polygon,
     [property: Description("[x1, y1, x2, y2] in page coordinates.")] float[] Bbox,
     [property: Description("Text of the region (text, table and seal regions); a text region keeps one OCR line per line.")] string? Text,
-    [property: Description("Size of the corrected crop that lines, table cells and seal outlines refer to.")] CropSize? Crop,
-    [property: Description("Text lines of a text region, in crop coordinates.")] RegionLine[]? Lines,
-    [property: Description("Table of a table region, in crop coordinates.")] RegionTable? Table,
-    [property: Description("Seal lines of a seal region, in crop coordinates.")] SealLine[]? Seal);
+    [property: Description("Text lines of a text region, in page coordinates: the lines of the whole-page OCR that lie in this region, in reading order.")] RegionLine[]? Lines,
+    [property: Description("Table of a table region, in page coordinates.")] RegionTable? Table,
+    [property: Description("Seal lines of a seal region, in page coordinates.")] SealLine[]? Seal);
 
 public sealed record DocumentResponse(
     [property: Description("Text of the page in reading order (tables and captions placed by position; headers, footers and page numbers left out): one paragraph per region, the lines of a text region joined, regions separated by blank lines.")] string Text,

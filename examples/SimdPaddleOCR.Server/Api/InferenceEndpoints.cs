@@ -1,3 +1,4 @@
+using System.Numerics;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Sdcb.SimdPaddleOCR;
@@ -19,10 +20,10 @@ internal static class InferenceEndpoints
             Ocr).WithTags("Text");
 
         api.MapInference<DocumentOptions, DocumentResponse>("/document", "Document", "Parse a document page",
-            "Orientation and unwarping (optional), then PP-DocLayoutV4 splits the page into regions; each is cut out with the " +
-            "page's deformation corrected and read by the matching model: text with OCR, tables as HTML, seals with the seal " +
-            "model; images, charts and formulas are skipped. Returns the regions in reading order, the whole text and Markdown. " +
-            "Region outlines are page coordinates; lines, cells and seal outlines inside a region are relative to its crop.",
+            "Orientation and unwarping (optional), then PP-DocLayoutV4 splits the page into regions. OCR runs once on the " +
+            "whole page and each text line goes to the region it lies in; tables are read as HTML and seals with the seal " +
+            "model on their crops; images, charts and formulas are skipped. Returns the regions in reading order, the whole " +
+            "text and Markdown. All coordinates, inside regions too, are page coordinates.",
             Document).WithTags("Document");
 
         api.MapInference<NoOptions, LayoutResponse>("/layout", "Layout", "Analyze the layout of a page",
@@ -97,7 +98,20 @@ internal static class InferenceEndpoints
         PaddleOcrLayoutRectifier rectifier = new(layout.Deformation, page.Width, page.Height);
         call.Timer.Layout();
 
+        // Text is read once on the whole page and dealt out to the regions (PP-StructureV3), not per region crop:
+        // a one-line region crop is a thin strip the detector misreads. A sideways page is turned upright first;
+        // tables and seals are cut out of it as they are and their results map back by the crop's offset.
+        UprightPage upright = UprightPage.Create(page.Pixels, page.Width, page.Height, page.Stride, Bgr,
+            UprightPage.Turns(layout, rectifier));
         PaddleOcrAll ocr = await call.Models.GetPipelineAsync(o.Model, o.Language);
+        List<PaddleOcrLayoutRegion> ordered = [.. DocumentRegions.Ordered(layout.Regions)];
+        Dictionary<PaddleOcrLayoutRegion, (float X, float Y)[]> outlines = ordered.ToDictionary(r => r, upright.Outline);
+        bool readsText = ordered.Any(r => DocumentRegions.KindOf(r.Label, o.Tables, o.Seals) is RegionKind.Text or RegionKind.Table);
+        Dictionary<PaddleOcrLayoutRegion, List<PaddleOcrLine>> lines = readsText
+            ? DocumentLines.Assign(outlines.Select(x => (x.Key, x.Value)),
+                ocr.Run(upright.Pixels(page.Pixels), upright.Width, upright.Height, upright.Stride, upright.Format).Lines)
+            : [];
+
         List<DocumentRegion> regions = [];
         Dictionary<PaddleOcrLayoutRegion, DocumentRegion> read = [];
         void Add(PaddleOcrLayoutRegion region, DocumentRegion dto)
@@ -105,35 +119,31 @@ internal static class InferenceEndpoints
             regions.Add(dto);
             read[region] = dto;
         }
-        foreach (PaddleOcrLayoutRegion region in DocumentRegions.Ordered(layout.Regions))
+        foreach (PaddleOcrLayoutRegion region in ordered)
         {
             call.Aborted.ThrowIfCancellationRequested();
             float[][] polygon = region.Polygon.Length > 0
                 ? page.ToSource(region.Polygon)
                 : page.ToSource([new(region.X1, region.Y1), new(region.X2, region.Y1), new(region.X2, region.Y2), new(region.X1, region.Y2)]);
             DocumentRegion dto = new(region.Label, RegionKind.Skipped, region.Order, Geo.Score(region.Score), polygon,
-                Geo.Bbox(polygon), null, null, null, null, null);
+                Geo.Bbox(polygon), null, null, null, null);
+            List<PaddleOcrLine> own = lines.GetValueOrDefault(region) ?? [];
 
             RegionKind kind = DocumentRegions.KindOf(region.Label, o.Tables, o.Seals);
-            if (kind == RegionKind.Skipped)
+            if (kind == RegionKind.Text)
+            {
+                Add(region, ReadText(dto, own, upright, page));
+                continue;
+            }
+            if (kind == RegionKind.Skipped || upright.Crop(page.Pixels, outlines[region]) is not { } crop)
             {
                 Add(region, dto);
                 continue;
             }
-            PaddleOcrImage crop = rectifier.Crop(page.Pixels, page.Stride, region);
-            if (crop.IsEmpty)
-            {
-                Add(region, dto);
-                continue;
-            }
-            dto = dto with { Crop = new CropSize(crop.Width, crop.Height) };
-            Add(region, kind switch
-            {
-                RegionKind.Table => await ReadTable(dto, crop, ocr, call.Models),
+            Add(region, kind == RegionKind.Table
+                ? await ReadTable(dto, crop, own, upright, page, call.Models)
                 // Seals are Chinese: read them with the v6 recognizer even when the page language is PP-OCRv5.
-                RegionKind.Seal => await ReadSeal(dto, crop, o.Model, call.Models),
-                _ => ReadText(dto, crop, ocr),
-            });
+                : await ReadSeal(dto, crop, upright, page, o.Model, call.Models));
         }
         call.Timer.Inference();
         // text and Markdown follow the page: unordered regions (tables, figure captions, …) slot in by position
@@ -149,42 +159,41 @@ internal static class InferenceEndpoints
             o.Model, o.Language, call.Timer.ToTimings()));
     }
 
-    private static DocumentRegion ReadText(DocumentRegion dto, PaddleOcrImage crop, PaddleOcrAll ocr)
+    private static DocumentRegion ReadText(DocumentRegion dto, List<PaddleOcrLine> lines, UprightPage upright, PreparedPage page) => dto with
     {
-        PaddleOcrResult result = ocr.Run(crop.Pixels, crop.Width, crop.Height);
-        return dto with
-        {
-            Kind = RegionKind.Text,
-            Text = result.Text,
-            Lines = [.. result.Lines.Select(l =>
-            {
-                float[][] quad = Geo.Quad(l.Box);
-                return new RegionLine(l.Text, Geo.Score(l.RecognitionScore), quad, Geo.Bbox(quad));
-            })],
-        };
-    }
+        Kind = RegionKind.Text,
+        Text = string.Join("\n", lines.Select(l => l.Text)),
+        Lines = [.. lines.Select(l => ToRegionLine(page.ToSource(upright.ToPage(l))))],
+    };
 
-    private static async Task<DocumentRegion> ReadTable(DocumentRegion dto, PaddleOcrImage crop, PaddleOcrAll ocr, ModelRegistry models)
+    private static async Task<DocumentRegion> ReadTable(DocumentRegion dto, (byte[] Pixels, int Width, int Height, int Stride, int X, int Y) crop,
+        List<PaddleOcrLine> lines, UprightPage upright, PreparedPage page, ModelRegistry models)
     {
         TableModels table = await models.GetTableAsync();
-        PaddleOcrTableClassification type = table.Classifier.Classify(crop.Pixels, crop.Width, crop.Height);
-        PaddleOcrTableStructure structure = table.Structure.Recognize(crop.Pixels, crop.Width, crop.Height);
-        PaddleOcrResult text = ocr.Run(crop.Pixels, crop.Width, crop.Height);
+        PaddleOcrTableClassification type = table.Classifier.Classify(crop.Pixels, crop.Width, crop.Height, crop.Stride, upright.Format);
+        PaddleOcrTableStructure structure = table.Structure.Recognize(crop.Pixels, crop.Width, crop.Height, crop.Stride, upright.Format);
         return dto with
         {
             Kind = RegionKind.Table,
-            Text = text.Text,
+            Text = string.Join("\n", lines.Select(l => l.Text)),
             Table = new RegionTable(ToTableType(type.Type), Geo.Score(type.Score), Geo.Score(structure.Score),
-                TableHtml.Merge(structure, text.Lines), [.. structure.Cells.Select(ToCell)]),
+                TableHtml.Merge(structure, lines, crop.X, crop.Y),
+                [.. structure.Cells.Select(c => ToCell(c, crop.X, crop.Y, upright, page))]),
         };
     }
 
-    private static async Task<DocumentRegion> ReadSeal(DocumentRegion dto, PaddleOcrImage crop, string model, ModelRegistry models)
+    private static async Task<DocumentRegion> ReadSeal(DocumentRegion dto, (byte[] Pixels, int Width, int Height, int Stride, int X, int Y) crop,
+        UprightPage upright, PreparedPage page, string model, ModelRegistry models)
     {
         PaddleOcrSealDetector detector = await models.GetSealAsync();
         PaddleOcrRecognizer recognizer = await models.GetRecognizerAsync(model, "zh");
-        PaddleOcrSealLine[] lines = new PaddleOcrSealRecognizer(detector, recognizer).Run(crop.Pixels, crop.Width, crop.Height);
-        SealLine[] seal = [.. lines.Select(ToSealLine)];
+        PaddleOcrSealLine[] lines = new PaddleOcrSealRecognizer(detector, recognizer)
+            .Run(crop.Pixels, crop.Width, crop.Height, crop.Stride, upright.Format);
+        SealLine[] seal = [.. lines.Select(l =>
+        {
+            float[][] polygon = ToPage(l.Region.Polygon, crop.X, crop.Y, upright, page);
+            return new SealLine(l.Text, Geo.Score(l.Score), Geo.Score(l.Region.Score), polygon, Geo.Bbox(polygon));
+        })];
         return dto with
         {
             Kind = RegionKind.Seal,
@@ -192,6 +201,28 @@ internal static class InferenceEndpoints
             Seal = seal,
         };
     }
+
+    private static RegionLine ToRegionLine(PaddleOcrLine l)
+    {
+        float[][] quad = Geo.Quad(l.Box);
+        return new RegionLine(l.Text, Geo.Score(l.RecognitionScore), quad, Geo.Bbox(quad));
+    }
+
+    // a cell of a crop whose top-left corner is (x, y) on the upright page, in page coordinates
+    private static TableCell ToCell(PaddleOcrTableCell c, int x, int y, UprightPage upright, PreparedPage page)
+    {
+        Vector2[] corners = c.Corners.Length > 0 ? c.Corners : [new(c.X1, c.Y1), new(c.X2, c.Y1), new(c.X2, c.Y2), new(c.X1, c.Y2)];
+        float[][] polygon = ToPage(corners, x, y, upright, page);
+        return new TableCell(polygon, Geo.Bbox(polygon));
+    }
+
+    // points of a crop whose top-left corner is (x, y) on the upright page, in page coordinates
+    private static float[][] ToPage(IEnumerable<Vector2> points, int x, int y, UprightPage upright, PreparedPage page) =>
+        page.ToSource(points.Select(p =>
+        {
+            (float px, float py) = upright.ToPage(p.X + x, p.Y + y);
+            return new Vector2(px, py);
+        }));
 
     private static async Task<IResult> Layout(InferenceCall<NoOptions> call)
     {

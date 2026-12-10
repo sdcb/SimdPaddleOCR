@@ -1,3 +1,6 @@
+using System.Net.Http.Headers;
+using Sdcb.SimdCodecs;
+using Sdcb.SimdCodecs.Abstractions;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -153,12 +156,24 @@ public sealed class InferenceTests(ServerFixture server)
         {
             Http.AssertBboxMatches(r!);
             Assert.True(r!.AsObject().ContainsKey("order")); // null is written, not left out
-            if ((string)r["kind"]! != "skipped") Assert.NotNull(r["crop"]);
+            if ((string)r["kind"]! != "text") continue;
+            // the lines come from the whole-page OCR, in page coordinates: each one is centered inside its region
+            float[] box = Http.Floats(r["bbox"]);
+            foreach (JsonNode? line in r["lines"]!.AsArray())
+            {
+                float[] b = Http.Floats(line!["bbox"]);
+                Assert.InRange((b[0] + b[2]) / 2, box[0], box[2]);
+                Assert.InRange((b[1] + b[3]) / 2, box[1], box[3]);
+            }
         }
-        JsonNode text = regions.First(r => (string)r!["kind"]! == "text")!;
-        JsonNode crop = text["crop"]!;
-        foreach (JsonNode? line in text["lines"]!.AsArray())
-            Assert.InRange(Http.Floats(line!["bbox"])[2], 0, (int)crop["width"]! + 1);
+        JsonNode table = regions.First(r => (string)r!["kind"]! == "table")!;
+        float[] tableBox = Http.Floats(table["bbox"]);
+        foreach (JsonNode? cell in table["table"]!["cells"]!.AsArray())
+        {
+            float[] b = Http.Floats(cell!["bbox"]);
+            Assert.InRange((b[0] + b[2]) / 2, tableBox[0], tableBox[2]);
+            Assert.InRange((b[1] + b[3]) / 2, tableBox[1], tableBox[3]);
+        }
     }
 
     [Fact]
@@ -170,6 +185,81 @@ public sealed class InferenceTests(ServerFixture server)
         Assert.Equal(865, (int)rotated["page"]!["width"]!); // the upload's size: coordinates are mapped back
         Assert.Contains("## Learning Curve", (string)rotated["markdown"]!);
         Assert.Equal(upright["regions"]!.AsArray().Count, rotated["regions"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task Document_TiltedPhoto_ReadsTheLinesOfTheWholePage()
+    {
+        // A page photographed a few degrees off at phone resolution: PP-DocLayoutV4 plans a homography for it.
+        // Text regions still take their lines from one OCR run on the whole page (a corrected one-line crop is a
+        // thin strip the detector misreads), so every region line is a line /ocr finds on the same page, same place.
+        byte[] png = Tilted("layout.jpg", 5, 4);
+        JsonNode d = await _client.PostJson("/api/v1/document", Png(png));
+        JsonNode ocr = await _client.PostJson("/api/v1/ocr", Png(png));
+        Assert.Equal("homography", (string)d["layout"]!["correction"]!["kind"]!);
+        HashSet<string> page = [.. ocr["lines"]!.AsArray().Select(Key)];
+        string[] read = [.. d["regions"]!.AsArray().Where(r => (string)r!["kind"]! == "text")
+            .SelectMany(r => r!["lines"]!.AsArray().Select(Key))];
+        Assert.All(read, t => Assert.Contains(t, page));
+        // the lines left over are table cells: the page loses (almost) none of its lines
+        int inTables = d["regions"]!.AsArray().Where(r => (string)r!["kind"]! == "table")
+            .Sum(r => ((string)r!["text"]!).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.True(read.Length + inTables >= 0.9 * page.Count, $"{read.Length} text + {inTables} table of {page.Count} lines");
+        Assert.Contains("we performed a data ablation study", (string)d["text"]!);
+
+        // text and bbox to the pixel
+        static string Key(JsonNode? line) => $"{(string)line!["text"]!} @ {string.Join(",", Http.Floats(line["bbox"]).Select(v => (int)MathF.Round(v)))}";
+
+        static MultipartFormDataContent Png(byte[] bytes)
+        {
+            ByteArrayContent file = new(bytes);
+            file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            return new MultipartFormDataContent { { file, "file", "tilted.png" } };
+        }
+    }
+
+    /// <summary>The asset <paramref name="scale"/> times larger, turned <paramref name="degrees"/> counter-clockwise on a white canvas, as PNG.</summary>
+    private static byte[] Tilted(string asset, double degrees, double scale)
+    {
+        using PixelBuffer src = ImageCodecs.Decode(File.ReadAllBytes(Http.Asset(asset)), PixelFormat.Bgr24);
+        double a = degrees * Math.PI / 180, cos = Math.Cos(a), sin = Math.Sin(a);
+        int w = (int)Math.Ceiling((src.Width * cos + src.Height * sin) * scale), h = (int)Math.Ceiling((src.Width * sin + src.Height * cos) * scale);
+        byte[] dst = new byte[w * h * 3];
+        Array.Fill(dst, (byte)255);
+        ReadOnlySpan<byte> px = src.Pixels;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                // inverse rotation about the centers, bilinear
+                double dx = x - w / 2.0, dy = y - h / 2.0;
+                double sx = (cos * dx - sin * dy) / scale + src.Width / 2.0, sy = (sin * dx + cos * dy) / scale + src.Height / 2.0;
+                int x0 = (int)Math.Floor(sx), y0 = (int)Math.Floor(sy);
+                if (x0 < 0 || y0 < 0 || x0 + 1 >= src.Width || y0 + 1 >= src.Height) continue;
+                double fx = sx - x0, fy = sy - y0;
+                for (int c = 0; c < 3; c++)
+                {
+                    double v = px[y0 * src.Stride + x0 * 3 + c] * (1 - fx) * (1 - fy) + px[y0 * src.Stride + (x0 + 1) * 3 + c] * fx * (1 - fy)
+                        + px[(y0 + 1) * src.Stride + x0 * 3 + c] * (1 - fx) * fy + px[(y0 + 1) * src.Stride + (x0 + 1) * 3 + c] * fx * fy;
+                    dst[(y * w + x) * 3 + c] = (byte)Math.Round(v);
+                }
+            }
+        using MemoryStream png = new();
+        ImageCodecs.Encode(dst, w, h, PixelFormat.Bgr24, ImageFormat.Png, png);
+        return png.ToArray();
+    }
+
+    [Fact]
+    public async Task Document_SidewaysPage_IsReadUprightWithoutOrientation()
+    {
+        // without the orientation step the layout still finds the quarter turn; text and tables are read upright
+        JsonNode d = await _client.PostJson("/api/v1/document", Http.Form("layout-rot90.jpg"));
+        Assert.Equal("quarter_turn", (string)d["layout"]!["correction"]!["kind"]!);
+        Assert.Contains("## Learning Curve", (string)d["markdown"]!);
+        JsonNode[] tables = [.. d["regions"]!.AsArray().Where(r => (string)r!["kind"]! == "table")!];
+        Assert.Equal(2, tables.Length);
+        Assert.All(tables, t => Assert.Contains("Class-count", (string)t["table"]!["html"]!));
+        // coordinates are the upload's: the sideways page is 865 x 760
+        Assert.All(tables, t => Assert.InRange(Http.Floats(t["table"]!["cells"]![0]!["bbox"])[2], 0, 866));
     }
 
     [Fact]

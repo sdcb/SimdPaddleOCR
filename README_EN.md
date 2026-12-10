@@ -61,19 +61,23 @@ PaddleOcrResult r = ocr.Run(bgr, width, height, options: new() { CharacterFilter
 
 White lists, black lists and how scores are computed: [Character white list](docs/en/options.md#character-white-list--black-list).
 
-### Layout analysis, then OCR per region
+### Layout analysis, then the text of each region
 
 ```csharp
 using Sdcb.SimdPaddleOCR.Models.DocLayoutV4;
 
 using var layout = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead());
 PaddleOcrLayoutResult page = layout.Analyze(bgr, width, height);
-var rectifier = new PaddleOcrLayoutRectifier(page.Deformation, width, height);
+// OCR the whole page once; each line goes to the smallest region its center lies in
+ILookup<PaddleOcrLayoutRegion?, PaddleOcrLine> lines = ocr.Run(bgr, width, height).Lines.ToLookup(l =>
+    page.Regions.Where(r => Inside(r, l.Box)).OrderBy(r => r.Width * r.Height).FirstOrDefault());
 foreach (PaddleOcrLayoutRegion r in page.Regions)
+    Console.WriteLine($"{r.Order?.ToString() ?? "-"} {r.Label}: {string.Join(" ", lines[r].Select(l => l.Text))}");
+
+static bool Inside(PaddleOcrLayoutRegion r, PaddleOcrDetectionBox b)
 {
-    PaddleOcrImage crop = rectifier.Crop(bgr, 0, r);   // region straightened by the page deformation (BGR24)
-    if (crop.IsEmpty) continue;
-    Console.WriteLine($"{r.Order?.ToString() ?? "-"} {r.Label}: {ocr.Run(crop.Pixels, crop.Width, crop.Height).Text}");
+    float cx = (b.X1 + b.X2 + b.X3 + b.X4) / 4, cy = (b.Y1 + b.Y2 + b.Y3 + b.Y4) / 4;
+    return cx >= r.X1 && cx < r.X2 && cy >= r.Y1 && cy < r.Y2;
 }
 ```
 

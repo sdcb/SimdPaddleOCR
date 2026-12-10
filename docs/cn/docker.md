@@ -104,7 +104,7 @@ chiseled 镜像里没有 shell 和 curl，无法在 Compose 里写 `healthcheck`
 - 坐标是上传图片（应用 EXIF 方向后）的像素坐标。`page.coordinateSpace` 说明坐标所在的图片：
   - `source`：上传的图片。用 `orientation=true` 转正页面时也是如此，结果会映射回原图。
   - `unwarped`：`unwarp=true` 时，为展平后的页面。传 `returnImage=true` 可以在 `page.image` 中拿到这张页面的 JPEG。
-- `/document` 中区域轮廓是页面坐标；区域内的文本行、表格单元格和印章轮廓相对该区域矫正后的裁剪图（`crop: {width, height}`）。
+- `/document` 中区域轮廓、区域内的文本行、表格单元格和印章轮廓都是页面坐标。
 
 ### 响应
 
@@ -241,20 +241,20 @@ curl -F file=@photo.jpg --form-string orientation=true --form-string unwarp=true
       "polygon": [[34.2, 329.9], [144.1, 329.8], [144.1, 346.1], [34.2, 346.1]],
       "bbox": [34.2, 329.8, 144.1, 346.1],
       "text": "Learning Curve",
-      "crop": { "width": 110, "height": 16 },
-      "lines": [{ "text": "Learning Curve", "score": 0.9347, "polygon": [[7, 2], [103.1, 3], [103.1, 14], [7, 14]], "bbox": [6.9, 2, 103.1, 14] }]
+      "lines": [{ "text": "Learning Curve", "score": 0.9954, "polygon": [[37, 331], [142, 331], [142, 345], [37, 345]], "bbox": [37, 331, 142, 345] }]
     }
   ],
   "layout": { "deformation": { "rollDegrees": -0.02, "shearDegrees": -0.55, … }, "correction": { "kind": "none", "quarterTurns": 0 } },
   "page": { "width": 760, "height": 865, "coordinateSpace": "source", "unwarped": false },
   "model": "tiny",
   "language": "zh",
-  "timings": { "queueMs": 0, "decodeMs": 10.3, "layoutMs": 675.2, "inferenceMs": 626.4, "totalMs": 1323.3 }
+  "timings": { "queueMs": 0, "decodeMs": 8.3, "layoutMs": 183.2, "inferenceMs": 427.9, "totalMs": 619.8 }
 }
 ```
 
 - `regions` 先按阅读顺序排列（`order` 从 1 开始），再列出阅读流之外的区域（`order: null`，例如页码）。
 - `kind` 表示区域的读取方式：`text`、`table`（带 `table: {type, html, cells, …}`）、`seal`（带 `seal: [lines]`）或 `skipped`（图片、图表、公式）。
+- 文字和表格的文本来自整页的一次 OCR：每个文本行归入覆盖它最多的区域（与 PP-StructureV3 相同），区域内按行排序。只有表格结构和印章在区域裁剪图上识别。`layout.correction` 是 PaddleOCR-VL 会采用的校正方式，仅供参考；页面转了 90° 的倍数时会先整页转正再识别。
 - 区域的 `text` 保留 OCR 的逐行结果；整页 `text` 把每个文字区域连成一段，并去掉页眉、页脚和页码。
 - `markdown`：`doc_title` 转为 `#`，`paragraph_title` 转为 `##`；表格为 HTML 块，印章为引用块，跳过的区域写成 HTML 注释。OCR 文本中的 Markdown 字符会被转义。
 

@@ -55,18 +55,26 @@ using var layout = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead());
 PaddleOcrLayoutResult page = layout.Analyze(bgr, width, height);
 // page.Regions：区域列表；page.Deformation：RollDegrees、QuadrantConfidence、ShearDegrees、KeystoneX / KeystoneY
 
-var rectifier = new PaddleOcrLayoutRectifier(page.Deformation, width, height);
+// 整页只跑一次 OCR，每行归入中心点所在的最小区域
+ILookup<PaddleOcrLayoutRegion?, PaddleOcrLine> lines = ocr.Run(bgr, width, height).Lines.ToLookup(l =>
+    page.Regions.Where(r => Inside(r, l.Box)).OrderBy(r => r.Width * r.Height).FirstOrDefault());
 foreach (PaddleOcrLayoutRegion r in page.Regions)
+    Console.WriteLine($"{r.Order?.ToString() ?? "-"} {r.Label}: {string.Join(" ", lines[r].Select(l => l.Text))}");
+
+static bool Inside(PaddleOcrLayoutRegion r, PaddleOcrDetectionBox b)
 {
-    PaddleOcrImage crop = rectifier.Crop(bgr, 0, r); // BGR24，区域四边形以外为白色
-    if (crop.IsEmpty) continue;
-    Console.WriteLine($"{r.Order?.ToString() ?? "-"} {r.Label}: {ocr.Run(crop.Pixels, crop.Width, crop.Height).Text}");
+    float cx = (b.X1 + b.X2 + b.X3 + b.X4) / 4, cy = (b.Y1 + b.Y2 + b.Y3 + b.Y4) / 4;
+    return cx >= r.X1 && cx < r.X2 && cy >= r.Y1 && cy < r.Y2;
 }
 ```
 
 `r.Order` 是从 1 开始的阅读顺序，标题、表格、图片、页眉页脚等不参与排序的区域为 null（与 PaddleX 一致）。
 
-`PaddleOcrLayoutRectifier` 的做法与 PaddleOCR-VL 识别前相同（PaddleX 3.8 的 `page_rectify` + `CropByBoxes`），每页只规划一次（`rectifier.Kind`）：
+区域里的文字要从整页 OCR 的结果里按位置取，PP-StructureV3 也是这样做的。不要对每个区域的裁剪图再跑一遍完整的 `ocr.Run`：只有一行字的区域裁出来是一条细长的图，文字检测会把它缩到 32 像素左右高，手机照片上很容易漏字、错字。整页 OCR 本身就会把每一行按自己的四边形单独拉正后再识别，倾斜的照片也能读。上面按区域框分配的写法比较简单；Docker 服务端按区域四边形和覆盖比例分配，并在区域内按行排序，见 [DocumentLines.cs](../../examples/SimdPaddleOCR.Server/Inference/DocumentLines.cs)。页面转了 90° 的倍数时（`page.Deformation` 的 `RollDegrees` 接近 ±90 / 180），先用整页方向分类或 `PaddleOcrDocumentRotation` 转正再识别。
+
+### 区域裁剪
+
+`PaddleOcrLayoutRectifier` 把区域裁成图片，交给需要区域图的模型，比如表格结构识别、印章，或者视觉语言模型。它的做法与 PaddleOCR-VL 识别前相同（PaddleX 3.8 的 `page_rectify` + `CropByBoxes`），每页只规划一次（`rectifier.Kind`）：
 
 - 形变不确定（象限置信度 < 0.9）或可以忽略（残余旋转、剪切、透视都 < 2°）：直接裁剪；
 - 页面只是转了 90° 的倍数：裁剪后无损旋转；

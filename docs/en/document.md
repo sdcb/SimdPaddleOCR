@@ -55,18 +55,26 @@ using var layout = new PaddleOcrLayoutDetector(DocLayoutV4Model.OpenRead());
 PaddleOcrLayoutResult page = layout.Analyze(bgr, width, height);
 // page.Regions: the regions; page.Deformation: RollDegrees, QuadrantConfidence, ShearDegrees, KeystoneX / KeystoneY
 
-var rectifier = new PaddleOcrLayoutRectifier(page.Deformation, width, height);
+// OCR the whole page once; each line goes to the smallest region its center lies in
+ILookup<PaddleOcrLayoutRegion?, PaddleOcrLine> lines = ocr.Run(bgr, width, height).Lines.ToLookup(l =>
+    page.Regions.Where(r => Inside(r, l.Box)).OrderBy(r => r.Width * r.Height).FirstOrDefault());
 foreach (PaddleOcrLayoutRegion r in page.Regions)
+    Console.WriteLine($"{r.Order?.ToString() ?? "-"} {r.Label}: {string.Join(" ", lines[r].Select(l => l.Text))}");
+
+static bool Inside(PaddleOcrLayoutRegion r, PaddleOcrDetectionBox b)
 {
-    PaddleOcrImage crop = rectifier.Crop(bgr, 0, r); // BGR24, white outside the region's quad
-    if (crop.IsEmpty) continue;
-    Console.WriteLine($"{r.Order?.ToString() ?? "-"} {r.Label}: {ocr.Run(crop.Pixels, crop.Width, crop.Height).Text}");
+    float cx = (b.X1 + b.X2 + b.X3 + b.X4) / 4, cy = (b.Y1 + b.Y2 + b.Y3 + b.Y4) / 4;
+    return cx >= r.X1 && cx < r.X2 && cy >= r.Y1 && cy < r.Y2;
 }
 ```
 
 `r.Order` is the 1-based reading order; titles, tables, images, headers, footers and other regions outside the reading flow have null (as in PaddleX).
 
-`PaddleOcrLayoutRectifier` does what PaddleOCR-VL does before recognition (PaddleX 3.8 `page_rectify` + `CropByBoxes`) and plans once per page (`rectifier.Kind`):
+Take the text of a region from the whole-page OCR by position, as PP-StructureV3 does. Do not run the full `ocr.Run` again on each region crop: a one-line region becomes a thin strip that text detection shrinks to about 32 pixels high, and on phone photos it drops or misreads characters. The whole-page OCR already straightens each line along its own quad before recognizing it, so tilted photos read fine. Assigning by region box as above is the simple version; the Docker server assigns by region quad and coverage and orders the lines within a region, see [DocumentLines.cs](../../examples/SimdPaddleOCR.Server/Inference/DocumentLines.cs). When the page is off by quarter turns (`page.Deformation.RollDegrees` near ±90 or 180), turn it upright first with the page orientation classifier or `PaddleOcrDocumentRotation`.
+
+### Region crops
+
+`PaddleOcrLayoutRectifier` cuts regions out as images for models that need one, such as table structure, seals or a vision-language model. It does what PaddleOCR-VL does before recognition (PaddleX 3.8 `page_rectify` + `CropByBoxes`) and plans once per page (`rectifier.Kind`):
 
 - deformation unsure (quadrant confidence below 0.9) or negligible (residual roll, shear and keystone all below 2°): plain crops;
 - page only a quarter turn off: each crop is rotated losslessly;

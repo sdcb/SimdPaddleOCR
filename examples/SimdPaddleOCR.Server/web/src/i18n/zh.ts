@@ -69,7 +69,7 @@ const zh: typeof en = {
   document: {
     readingOrder: '阅读顺序', labels: '标签', tabRegions: '区域', preview: '预览', source: '源码',
     skipped: '未识别（图片、图表或公式）', phImage: '图片', phChart: '图表', phFormula: '公式',
-    correction: { quarter_turn: '区域已转正', homography: '已做透视校正' },
+    correction: { quarter_turn: '页面已转正', homography: '页面有透视形变' },
   },
   labels: {
     abstract: '摘要', algorithm: '算法', aside_text: '旁注', chart: '图表', content: '目录', display_formula: '公式',
@@ -167,7 +167,7 @@ const zh: typeof en = {
     example: '示例', fields: '字段', field: '字段', values: '取值', description: '说明', responses: '响应：',
     authTitle: '鉴权', authOn: '本服务的 /api/* 需要 API Key，用以下任一请求头发送：',
     authOff: '本服务未设置 API Key（OCR__ApiKey）。设置后，/api/* 需要以下任一请求头：',
-    coordsTitle: '坐标', coords: '所有坐标都是上传图片（应用 EXIF 方向后）的像素坐标，自动转正时也一样。unwarp=true 时改为展平后页面的坐标（看 page.coordinateSpace）。文档区域内部的行、单元格和印章轮廓相对于该区域的裁剪图。',
+    coordsTitle: '坐标', coords: '所有坐标都是上传图片（应用 EXIF 方向后）的像素坐标，自动转正时也一样。unwarp=true 时改为展平后页面的坐标（看 page.coordinateSpace）。文档区域内部的行、单元格和印章轮廓也是页面坐标。',
     errorsTitle: '错误', errors: '错误统一是 RFC 9457 problem+json，包含稳定的 code、detail 说明、参数错误时的逐字段 errors，以及用于在服务端日志里定位的请求 ID。',
   },
   notFound: { title: '页面不存在', body: '地址可能输错了，或者页面已经移动。', home: '回到首页' },

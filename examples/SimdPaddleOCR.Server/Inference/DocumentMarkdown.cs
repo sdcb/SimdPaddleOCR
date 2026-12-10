@@ -9,10 +9,14 @@ namespace SimdPaddleOCR.Server.Inference;
 /// <summary>Table HTML with HTML-escaped cell text (the library merges OCR text in verbatim, like PaddleX).</summary>
 internal static class TableHtml
 {
-    public static string Merge(PaddleOcrTableStructure structure, IEnumerable<PaddleOcrLine> lines) =>
+    /// <summary>
+    /// <paramref name="lines"/> are in page coordinates; the structure was read from the crop whose top-left
+    /// corner is (<paramref name="tableX"/>, <paramref name="tableY"/>) on the page (0, 0 for a whole-image table).
+    /// </summary>
+    public static string Merge(PaddleOcrTableStructure structure, IEnumerable<PaddleOcrLine> lines, int tableX = 0, int tableY = 0) =>
         PaddleOcrTableRecognition.Merge(structure,
             [.. lines.Select(l => PaddleOcrTableText.From(l) with { Text = WebUtility.HtmlEncode(l.Text) })],
-            0, 0, structure.ImageWidth, structure.ImageHeight);
+            tableX, tableY, tableX + structure.ImageWidth, tableY + structure.ImageHeight);
 
     /// <summary>The <c>&lt;table&gt;</c> element without the <c>&lt;html&gt;&lt;body&gt;</c> wrapper.</summary>
     public static string Unwrap(string html)

@@ -67,7 +67,7 @@ export default {
   document: {
     readingOrder: 'Reading order', labels: 'Labels', tabRegions: 'Regions', preview: 'Preview', source: 'Source',
     skipped: 'Not read (image, chart or formula)', phImage: 'Image', phChart: 'Chart', phFormula: 'Formula',
-    correction: { quarter_turn: 'Regions turned', homography: 'Perspective corrected' },
+    correction: { quarter_turn: 'Page turned upright', homography: 'Page in perspective' },
   },
   labels: {
     abstract: 'Abstract', algorithm: 'Algorithm', aside_text: 'Aside', chart: 'Chart', content: 'Contents', display_formula: 'Formula',
@@ -165,7 +165,7 @@ export default {
     example: 'Example', fields: 'Fields', field: 'Field', values: 'Values', description: 'Description', responses: 'Responses:',
     authTitle: 'Authentication', authOn: 'This server requires an API key on /api/*. Send it in either header:',
     authOff: 'This server has no API key set (OCR__ApiKey). When one is set, /api/* requires either header:',
-    coordsTitle: 'Coordinates', coords: 'All coordinates are pixels of the uploaded image after EXIF orientation, also when the page was auto-rotated. With unwarp=true they refer to the unwarped page instead (page.coordinateSpace says which). Lines, cells and seal outlines inside a document region refer to that region’s crop.',
+    coordsTitle: 'Coordinates', coords: 'All coordinates are pixels of the uploaded image after EXIF orientation, also when the page was auto-rotated. With unwarp=true they refer to the unwarped page instead (page.coordinateSpace says which). Lines, cells and seal outlines inside a document region are page coordinates too.',
     errorsTitle: 'Errors', errors: 'Errors are RFC 9457 problem+json with a stable code, a detail message, per-field errors for invalid requests, and the request ID to find it in the server log.',
   },
   notFound: { title: 'This page does not exist', body: 'The address may be mistyped, or the page has moved.', home: 'Back to home' },

@@ -8,8 +8,8 @@ export const API_ZH: Record<string, string> = {
   'Detects text lines, straightens upside-down lines and recognizes them. Optional steps first: whole-page orientation correction (coordinates still refer to the upload) and unwarping (coordinates then refer to the unwarped page). Restrict the output with characterPreset / allowedCharacters / blockedCharacters; read another script with language.':
     '检测文本行，把倒置的行转正后识别。可先做两步预处理：整页方向矫正（坐标仍相对上传的图片）和展平（坐标改为相对展平后的页面）。用 characterPreset / allowedCharacters / blockedCharacters 限制输出字符；用 language 识别其它文字。',
   'Parse a document page': '解析文档页面',
-  "Orientation and unwarping (optional), then PP-DocLayoutV4 splits the page into regions; each is cut out with the page's deformation corrected and read by the matching model: text with OCR, tables as HTML, seals with the seal model; images, charts and formulas are skipped. Returns the regions in reading order, the whole text and Markdown. Region outlines are page coordinates; lines, cells and seal outlines inside a region are relative to its crop.":
-    '可选先做方向矫正和展平，然后由 PP-DocLayoutV4 把页面分成区域；每个区域按页面形变矫正后裁出，交给对应模型读取：文字用 OCR，表格转成 HTML，印章用印章模型；图片、图表和公式跳过。返回按阅读顺序排列的区域、全文和 Markdown。区域轮廓是页面坐标；区域内的文本行、单元格和印章轮廓相对该区域的裁剪图。',
+  'Orientation and unwarping (optional), then PP-DocLayoutV4 splits the page into regions. OCR runs once on the whole page and each text line goes to the region it lies in; tables are read as HTML and seals with the seal model on their crops; images, charts and formulas are skipped. Returns the regions in reading order, the whole text and Markdown. All coordinates, inside regions too, are page coordinates.':
+    '可选先做方向矫正和展平，然后由 PP-DocLayoutV4 把页面分成区域。OCR 在整页上只跑一次，每个文本行归入它所在的区域；表格和印章在各自的裁剪图上分别转成 HTML、用印章模型读取；图片、图表和公式跳过。返回按阅读顺序排列的区域、全文和 Markdown。所有坐标都是页面坐标，区域内部也一样。',
   'Analyze the layout of a page': '分析页面版面',
   'PP-DocLayoutV4: 25 region classes (titles, text, tables, images, formulas, seals, headers, …) with outlines and reading order, plus the page deformation (rotation, shear, perspective) and the correction planned from it.':
     'PP-DocLayoutV4：25 类区域（标题、正文、表格、图片、公式、印章、页眉等）及其轮廓和阅读顺序，另外给出页面形变（旋转、错切、透视）和据此规划的矫正。',

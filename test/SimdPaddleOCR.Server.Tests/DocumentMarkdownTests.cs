@@ -6,7 +6,7 @@ namespace SimdPaddleOCR.Server.Tests;
 public sealed class DocumentMarkdownTests
 {
     private static DocumentRegion Region(string label, string? text, RegionKind kind = RegionKind.Text, RegionTable? table = null, SealLine[]? seal = null) =>
-        new(label, kind, 1, 0.9f, [[0, 0], [1, 0], [1, 1], [0, 1]], [0, 0, 1, 1], text, null, null, table, seal);
+        new(label, kind, 1, 0.9f, [[0, 0], [1, 0], [1, 1], [0, 1]], [0, 0, 1, 1], text, null, table, seal);
 
     [Theory]
     [InlineData("a*b_c", @"a\*b\_c")]

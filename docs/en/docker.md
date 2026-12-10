@@ -104,7 +104,7 @@ Supported formats: JPEG, PNG, WebP, BMP, GIF and TIFF. EXIF orientation is appli
 - Coordinates are pixels of the uploaded image after EXIF orientation. `page.coordinateSpace` says which image they refer to:
   - `source`: the upload. Also when the page was turned upright with `orientation=true`; the boxes are mapped back.
   - `unwarped`: with `unwarp=true`, the flattened page. Send `returnImage=true` to get that page as a JPEG in `page.image`.
-- In `/document`, region outlines are page coordinates. Lines, table cells and seal outlines inside a region are relative to the region's corrected crop (`crop: {width, height}`).
+- In `/document`, region outlines and the lines, table cells and seal outlines inside a region are all page coordinates.
 
 ### Responses
 
@@ -239,20 +239,20 @@ Fields: `model`, `language`, `orientation`, `unwarp` and `returnImage` as for `/
       "polygon": [[34.2, 329.9], [144.1, 329.8], [144.1, 346.1], [34.2, 346.1]],
       "bbox": [34.2, 329.8, 144.1, 346.1],
       "text": "Learning Curve",
-      "crop": { "width": 110, "height": 16 },
-      "lines": [{ "text": "Learning Curve", "score": 0.9347, "polygon": [[7, 2], [103.1, 3], [103.1, 14], [7, 14]], "bbox": [6.9, 2, 103.1, 14] }]
+      "lines": [{ "text": "Learning Curve", "score": 0.9954, "polygon": [[37, 331], [142, 331], [142, 345], [37, 345]], "bbox": [37, 331, 142, 345] }]
     }
   ],
   "layout": { "deformation": { "rollDegrees": -0.02, "shearDegrees": -0.55, … }, "correction": { "kind": "none", "quarterTurns": 0 } },
   "page": { "width": 760, "height": 865, "coordinateSpace": "source", "unwarped": false },
   "model": "tiny",
   "language": "zh",
-  "timings": { "queueMs": 0, "decodeMs": 10.3, "layoutMs": 675.2, "inferenceMs": 626.4, "totalMs": 1323.3 }
+  "timings": { "queueMs": 0, "decodeMs": 8.3, "layoutMs": 183.2, "inferenceMs": 427.9, "totalMs": 619.8 }
 }
 ```
 
 - `regions` come in reading order (`order` from 1), followed by regions outside the reading flow (`order: null`, e.g. page numbers).
 - `kind` is how a region was read: `text`, `table` (with `table: {type, html, cells, …}`), `seal` (with `seal: [lines]`) or `skipped` (images, charts, formulas).
+- The text of text and table regions comes from one OCR run on the whole page: each line goes to the region covering most of it (as in PP-StructureV3), ordered line by line within the region. Only table structure and seals are read from region crops. `layout.correction` is the correction PaddleOCR-VL would apply, for information; a page off by quarter turns is turned upright before it is read.
 - A region's `text` keeps one OCR line per line. The page `text` joins each text region into one paragraph and leaves out headers, footers and page numbers.
 - `markdown`: `doc_title` becomes `#`, `paragraph_title` `##`; tables are HTML blocks, seals quotes, and skipped regions HTML comments. Markdown characters in the OCR text are escaped.
 

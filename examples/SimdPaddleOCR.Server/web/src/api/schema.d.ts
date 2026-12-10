@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Parse a document page
-         * @description Orientation and unwarping (optional), then PP-DocLayoutV4 splits the page into regions; each is cut out with the page's deformation corrected and read by the matching model: text with OCR, tables as HTML, seals with the seal model; images, charts and formulas are skipped. Returns the regions in reading order, the whole text and Markdown. Region outlines are page coordinates; lines, cells and seal outlines inside a region are relative to its crop.
+         * @description Orientation and unwarping (optional), then PP-DocLayoutV4 splits the page into regions. OCR runs once on the whole page and each text line goes to the region it lies in; tables are read as HTML and seals with the seal model on their crops; images, charts and formulas are skipped. Returns the regions in reading order, the whole text and Markdown. All coordinates, inside regions too, are page coordinates.
          */
         post: operations["Document"];
         delete?: never;
@@ -348,18 +348,6 @@ export interface components {
         CoordinateSpace: "source" | "unwarped";
         /** @enum {unknown} */
         CorrectionKind: "none" | "quarter_turn" | "homography";
-        CropSize: {
-            /**
-             * Format: int32
-             * @description Width of the corrected region crop.
-             */
-            width: number;
-            /**
-             * Format: int32
-             * @description Height of the corrected region crop.
-             */
-            height: number;
-        };
         DetectBox: {
             /**
              * Format: float
@@ -400,11 +388,10 @@ export interface components {
             bbox: number[];
             /** @description Text of the region (text, table and seal regions); a text region keeps one OCR line per line. */
             text: null | string;
-            crop: null | components["schemas"]["CropSize"];
-            /** @description Text lines of a text region, in crop coordinates. */
+            /** @description Text lines of a text region, in page coordinates: the lines of the whole-page OCR that lie in this region, in reading order. */
             lines: null | components["schemas"]["RegionLine"][];
             table: null | components["schemas"]["RegionTable"];
-            /** @description Seal lines of a seal region, in crop coordinates. */
+            /** @description Seal lines of a seal region, in page coordinates. */
             seal: null | components["schemas"]["SealLine"][];
         };
         DocumentResponse: {
@@ -496,7 +483,7 @@ export interface components {
         };
         LayoutInfo: {
             deformation: null | components["schemas"]["PageDeformation"];
-            /** @description How regions are corrected when cut out, planned from the deformation with the PaddleOCR-VL thresholds. */
+            /** @description The correction PaddleOCR-VL would apply when cutting regions out, planned from the deformation with its thresholds. Informational: /document reads text on the whole page and cuts tables and seals out uncorrected. */
             correction: components["schemas"]["PageCorrection"];
         };
         LayoutRegion: {
@@ -760,9 +747,9 @@ export interface components {
              * @description Recognition confidence, 0 to 1.
              */
             score: number;
-            /** @description Line quad in crop coordinates, [[x, y] x 4]. */
+            /** @description Line quad in page coordinates, [[x, y] x 4]. */
             polygon: number[][];
-            /** @description [x1, y1, x2, y2] in crop coordinates. */
+            /** @description [x1, y1, x2, y2] in page coordinates. */
             bbox: number[];
         };
         RegionTable: {
@@ -773,7 +760,7 @@ export interface components {
             structureScore: number;
             /** @description Table HTML with the OCR text merged in; cell text is HTML-escaped. */
             html: string;
-            /** @description One entry per <td>, in crop coordinates. */
+            /** @description One entry per <td>, in page coordinates. */
             cells: components["schemas"]["TableCell"][];
         };
         RuntimeInfo: {
