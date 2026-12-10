@@ -25,7 +25,7 @@ return Harness.Run("SimdPaddleOCR", args, (o, info) =>
         _ => throw new ArgumentException($"unknown device {o.Device}"),
     };
     info["package"] = "Sdcb.SimdPaddleOCR " + typeof(PaddleOcrAll).Assembly.GetName().Version;
-    info["models"] = "PP-OCRv6 " + o.Model + " + PP-LCNet_x1_0_textline_ori";
+    info["models"] = "PP-OCRv6 " + o.Model + " + PP-LCNet_x0_25_textline_ori";
     // library defaults, except the backend: Auto would pick the GPU for the CPU runs
     var options = new PaddleOcrOptions
     {

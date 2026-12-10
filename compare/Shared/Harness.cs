@@ -47,6 +47,8 @@ public static class Harness
             ["framework"] = RuntimeInformation.FrameworkDescription,
             ["os"] = RuntimeInformation.OSDescription,
             ["processorCount"] = Environment.ProcessorCount,
+            ["cpu"] = CpuName(),
+            ["architecture"] = RuntimeInformation.ProcessArchitecture.ToString(),
             ["startedAt"] = DateTimeOffset.Now.ToString("O"),
         };
         string[] files = Directory.GetFiles(o.Dataset, "img-*.jpg").OrderBy(f => f, StringComparer.Ordinal).ToArray();
@@ -126,6 +128,32 @@ public static class Harness
         Console.WriteLine($"{library} {o.Model} {o.Device} [{RuntimeInformation.FrameworkDescription}]: load {loadMs:F0} ms, " +
             $"median {Percentile(sorted, 0.5):F1} ms, peak WS {Mb(self.PeakWorkingSet64):F0} MB, peak private {Mb(self.PeakPagedMemorySize64):F0} MB");
         return 0;
+    }
+
+    private static string CpuName()
+    {
+        try
+        {
+            if (File.Exists("/proc/cpuinfo"))
+            {
+                string[] lines = File.ReadAllLines("/proc/cpuinfo");
+                string? name = lines.FirstOrDefault(l => l.StartsWith("model name"))?.Split(':')[1].Trim();
+                if (name is not null) return name;
+                // arm64 cpuinfo lists CPU part numbers instead of a model name
+                var known = new Dictionary<string, string>
+                {
+                    ["0xd03"] = "Cortex-A53", ["0xd05"] = "Cortex-A55", ["0xd07"] = "Cortex-A57", ["0xd08"] = "Cortex-A72",
+                    ["0xd09"] = "Cortex-A73", ["0xd0b"] = "Cortex-A76", ["0xd0c"] = "Neoverse-N1", ["0xd40"] = "Neoverse-V1",
+                    ["0xd49"] = "Neoverse-N2", ["0xd4f"] = "Neoverse-V2",
+                };
+                var cores = lines.Where(l => l.StartsWith("CPU part")).Select(l => l.Split(':')[1].Trim())
+                    .GroupBy(x => x).OrderByDescending(g => g.Key).Select(g => $"{g.Count()}x {(known.TryGetValue(g.Key, out string? core) ? core : "CPU part " + g.Key)}");
+                return "arm64: " + string.Join(" + ", cores);
+            }
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+            return (key?.GetValue("ProcessorNameString") as string)?.Trim() ?? "";
+        }
+        catch { return ""; }
     }
 
     private static HarnessOptions Parse(string[] args)

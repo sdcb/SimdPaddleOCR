@@ -6,11 +6,17 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <PlatformTarget>x64</PlatformTarget>
+    <!-- CompareRid picks the native runtime packages: win-x64 (default) or linux-arm64 -->
+    <CompareRid Condition="'$(CompareRid)' == ''">win-x64</CompareRid>
+    <PlatformTarget Condition="'$(CompareRid)' == 'win-x64'">x64</PlatformTarget>
+    <!-- other RIDs restore different native packages, so they get their own obj/ and bin/ -->
+    <BaseIntermediateOutputPath Condition="'$(CompareRid)' != 'win-x64'">obj\$(CompareRid)\</BaseIntermediateOutputPath>
+    <BaseOutputPath Condition="'$(CompareRid)' != 'win-x64'">bin\$(CompareRid)\</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
-  <!-- PaddleSharp is built once per native runtime package (-p:PaddleRuntime=mkl|cu118), into separate bin/obj -->
+  <!-- PaddleSharp is built once per native runtime package (-p:PaddleRuntime=mkl|cu118|noavx|linux-arm64), into separate bin/obj -->
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Ocr.Compare.PaddleSharp'">
     <PaddleRuntime Condition="'$(PaddleRuntime)' == ''">cu118</PaddleRuntime>
     <BaseIntermediateOutputPath>obj\$(PaddleRuntime)\</BaseIntermediateOutputPath>

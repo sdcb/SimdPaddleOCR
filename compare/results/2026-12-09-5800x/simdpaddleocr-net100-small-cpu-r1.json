@@ -8,7 +8,7 @@
     "processorCount": 16,
     "startedAt": "2026-12-09T20:31:23.1414614+08:00",
     "package": "Sdcb.SimdPaddleOCR 3.0.0.0",
-    "models": "PP-OCRv6 small + PP-LCNet_x1_0_textline_ori"
+    "models": "PP-OCRv6 small + PP-LCNet_x0_25_textline_ori"
   },
   "summary": {
     "images": 100,

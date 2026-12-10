@@ -1,0 +1,205 @@
+{
+  "info": {
+    "library": "PaddleSharp",
+    "model": "server",
+    "device": "blas",
+    "framework": ".NET 10.0.15",
+    "os": "Microsoft Windows 10.0.22000",
+    "processorCount": 4,
+    "cpu": "Intel(R) Pentium(R) Gold G5500 CPU @ 3.80GHz",
+    "architecture": "X64",
+    "startedAt": "2026-12-10T09:01:12.3410472+08:00",
+    "cpuMathThreads": 4,
+    "package": "Sdcb.PaddleOCR 3.3.2, Sdcb.PaddleInference.runtime.win64.openblas-noavx 3.3.1.70",
+    "models": "PP-OCRv5 server (Paddle) + PP-LCNet_x1_0_textline_ori"
+  },
+  "summary": {
+    "images": 10,
+    "loadMs": 1044.5,
+    "warmupMs": [
+      537371.7421
+    ],
+    "medianMs": 456398.55,
+    "meanMs": 451763.12,
+    "p90Ms": 536541.95,
+    "totalSeconds": 4517.63,
+    "workingSetBeforeLoadMb": 38.1,
+    "workingSetLoadedMb": 289.8,
+    "privateLoadedMb": 348,
+    "workingSetMaxSampledMb": 766.2,
+    "peakWorkingSetMb": 4814.6,
+    "peakPrivateMb": 4921.9
+  },
+  "rows": [
+    {
+      "file": "img-001.jpg",
+      "ms": 534244.341,
+      "texts": [
+        "OpenViNO and pure managed CSharp performance comparison 2026",
+        "No native dependency",
+        "方向分类180度",
+        "OpenViNOdynamicwidth",
+        "这是一段明显较长的中文文本用于测试动态识别宽度和压缩行为",
+        "纯托管推理引擎不依赖nativelibrary并且支持多个动态输入尺寸",
+        "No native dependency",
+        "文本识别结果",
+        "性能测试2026",
+        "可重复性测试"
+      ]
+    },
+    {
+      "file": "img-002.jpg",
+      "ms": 472482.233,
+      "texts": [
+        "PaddleOCR reference",
+        "图像处理流水线",
+        "性能测试 2026",
+        "Batch size eight",
+        "边界框与旋转",
+        "accuracy metadata",
+        "可重复性测试",
+        "这是一段明显较长的中文文本用于测试动态识别宽度和压缩行为",
+        "可重复性测试",
+        "Invoice number 20260830 amount 128.50 date 2026-08-30 validation text",
+        "Batch size eight",
+        "The quick brown fox",
+        "OpenViNOdynamic width",
+        "OpenVINodynamic width"
+      ]
+    },
+    {
+      "file": "img-003.jpg",
+      "ms": 309115.299,
+      "texts": [
+        "宽文本行必须触发超过320像素的REC自然宽度并记录到metadata",
+        "Batch size eight",
+        "可重复性测试",
+        "纯托管推理引擎不依赖nativelibrary并且支持多个动态输入尺寸",
+        "smallmodelvalidation",
+        "宽度排序与填充"
+      ]
+    },
+    {
+      "file": "img-004.jpg",
+      "ms": 355039.63,
+      "texts": [
+        "纯托管推理引擎不依赖nativelibrary并且支持多个动态输入尺寸",
+        "读取发票金额128.50",
+        "Batch size eight",
+        "accuracymetadata",
+        "accuracy metadata",
+        "宽度排序与填充",
+        "性能测试2026",
+        "纯托管C#推理",
+        "No native dependency",
+        "宽度排序与填充",
+        "accuracy metadata",
+        "Dynamic shape session",
+        "The quick brown fox"
+      ]
+    },
+    {
+      "file": "img-005.jpg",
+      "ms": 440314.87,
+      "texts": [
+        "Batch",
+        "size",
+        "eight",
+        "brown fox",
+        "性能测试2026",
+        "方向分类180度",
+        "图像处理流水线",
+        "quick",
+        "可重复性测试",
+        "检测后处理与文字方向分类应该保持和PaddleOCR官方结果一致",
+        "The",
+        "文本识别结果",
+        "可重复性测试",
+        "方向分类180度",
+        "纯托管C#推理"
+      ]
+    },
+    {
+      "file": "img-006.jpg",
+      "ms": 407362.39,
+      "texts": [
+        "方向分类180度",
+        "Mixed English中文",
+        "Dynamicshapesession",
+        "Invoicenumber 20260830amount128.50date2026-08-30validationtext",
+        "Alternating backend benchmark measures cold shape creation and steadystate",
+        "Alternating backend benchmark measures cold shape creation and steady",
+        "Invoicenumber20260830amount128.50date2026-08-30validationtext",
+        "OpenVINO dynamic width",
+        "The quick brown fox jumps over the lazy dog while OCR reads every word"
+      ]
+    },
+    {
+      "file": "img-007.jpg",
+      "ms": 557220.467,
+      "texts": [
+        "Alternatingbackendbenchmarkmeasures coldshapecreationandsteadystate",
+        "OpenViNOdynamicwidth",
+        "性能测试2026",
+        "PaddleOCR reference",
+        "The quick brown fox jumps over the lazy dog while OCR reads every word",
+        "accuracy metadata",
+        "No native dependency",
+        "天气晴朗温度28C",
+        "accuracy metadata",
+        "The quick brown fox",
+        "Dynamic shape session",
+        "PPOCRSharpdynamic recognition benchmark with variable width input"
+      ]
+    },
+    {
+      "file": "img-008.jpg",
+      "ms": 435131.023,
+      "texts": [
+        "纯托管推理引擎不依赖nativelibrary并且支持多个动态输入尺寸",
+        "Invoice number 20260830 amount 128.50 date 2026-08-30 validation text",
+        "可重复性测试",
+        "dependency",
+        "图像处理流水线",
+        "PaddleOCR reference",
+        "No native dependency",
+        "No native",
+        "图像处理流水线",
+        "No native dependency",
+        "PPOCRSharpbenchmark"
+      ]
+    },
+    {
+      "file": "img-009.jpg",
+      "ms": 485704.08,
+      "texts": [
+        "这是用于性能基准的更长文本行包含中文English以及数字1234567890",
+        "检测后处理与文字方向分类应该保持和PaddleOCR官方结果一致",
+        "性能测试",
+        "图像处理流水线",
+        "2026",
+        "图像处理流水线",
+        "检测后处理与文字方向分类应该保持和PaddIeOCR官方结果一致",
+        "检测后处理与文字方向分类应该保持和PaddleOCR官方结果一致"
+      ]
+    },
+    {
+      "file": "img-010.jpg",
+      "ms": 521016.899,
+      "texts": [
+        "Mixed English 中文",
+        "宽度排序与填充",
+        "PPOCRSharpbenchmark",
+        "性能测试2026",
+        "Alternating backend benchmark measures cold shape creation and steady state",
+        "文本识别结果",
+        "PPocRSharp dynamic recognitionbenchmark withvariable width input",
+        "OpenViNoandpuremanagedCSharpperformance comparison2026",
+        "方向分类180度",
+        "OpenVINO and puremanagedCSharpperformance comparison 2026",
+        "PPoCRSharp dynamic recognition benchmark with variable width input",
+        "PPOCRSharpbenchmark"
+      ]
+    }
+  ]
+}

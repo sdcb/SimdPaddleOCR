@@ -27,11 +27,8 @@ return Harness.Run("PaddleSharp", args, (o, info) =>
     };
     // not timed: download (cached under %AppData%\paddleocr-models)
     FullOcrModel model = online.DownloadAsync().GetAwaiter().GetResult();
-#if PADDLE_CUDA
-    const string runtime = "Sdcb.PaddleInference.runtime.win64.cu118_cudnn89_sm86 3.3.1.70";
-#else
-    const string runtime = "Sdcb.PaddleInference.runtime.win64.mkl 3.3.1.70";
-#endif
+    string runtime = typeof(PaddleSharpAdapter).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Single(a => a.Key == "PaddleRuntimePackage").Value!;
     string version = typeof(PaddleOcrAll).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
     info["package"] = "Sdcb.PaddleOCR " + version + ", " + runtime;
     info["models"] = "PP-OCRv5 " + o.Model + " (Paddle) + " + (model.ClassificationModel as FileClassificationModel)?.DirectoryPath.Split('\\', '/').Last();

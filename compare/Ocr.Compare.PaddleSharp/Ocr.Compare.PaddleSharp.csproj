@@ -5,13 +5,30 @@
     <DefineConstants Condition="'$(PaddleRuntime)' == 'cu118'">$(DefineConstants);PADDLE_CUDA</DefineConstants>
     <!-- 3.3.2 fixes the crop of vertical lines, adds the PP-OCRv5 textline orientation classifier and reuses predictors (#194) -->
     <PaddleSharpVersion Condition="'$(PaddleSharpVersion)' == ''">3.3.2</PaddleSharpVersion>
+    <PaddleRuntimePackage Condition="'$(PaddleRuntime)' == 'mkl'">Sdcb.PaddleInference.runtime.win64.mkl 3.3.1.70</PaddleRuntimePackage>
+    <PaddleRuntimePackage Condition="'$(PaddleRuntime)' == 'cu118'">Sdcb.PaddleInference.runtime.win64.cu118_cudnn89_sm86 3.3.1.70</PaddleRuntimePackage>
+    <PaddleRuntimePackage Condition="'$(PaddleRuntime)' == 'noavx'">Sdcb.PaddleInference.runtime.win64.openblas-noavx 3.3.1.70</PaddleRuntimePackage>
+    <PaddleRuntimePackage Condition="'$(PaddleRuntime)' == 'linux-arm64'">Sdcb.PaddleInference.runtime.linux-arm64 3.3.1.70</PaddleRuntimePackage>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="PaddleRuntimePackage" Value="$(PaddleRuntimePackage)" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" />
     <PackageReference Include="Sdcb.PaddleOCR" Version="$(PaddleSharpVersion)" />
     <PackageReference Include="Sdcb.PaddleOCR.Models.Online" Version="$(PaddleSharpVersion)" />
-    <!-- the OpenCvSharp4 version Sdcb.PaddleOCR 3.3.x is built against -->
+  </ItemGroup>
+  <!-- the OpenCvSharp4 version Sdcb.PaddleOCR 3.3.x is built against -->
+  <ItemGroup Condition="'$(PaddleRuntime)' != 'linux-arm64'">
     <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.11.0.20250507" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PaddleRuntime)' == 'linux-arm64'">
+    <PackageReference Include="Sdcb.OpenCvSharp4.mini.runtime.linux-arm64" Version="4.11.0.35" />
+    <PackageReference Include="Sdcb.PaddleInference.runtime.linux-arm64" Version="3.3.1.70" />
+  </ItemGroup>
+  <!-- OpenBLAS build without AVX, for CPUs such as the Pentium Gold G5500 -->
+  <ItemGroup Condition="'$(PaddleRuntime)' == 'noavx'">
+    <PackageReference Include="Sdcb.PaddleInference.runtime.win64.openblas-noavx" Version="3.3.1.70" />
   </ItemGroup>
   <ItemGroup Condition="'$(PaddleRuntime)' == 'mkl'">
     <PackageReference Include="Sdcb.PaddleInference.runtime.win64.mkl" Version="3.3.1.70" />
