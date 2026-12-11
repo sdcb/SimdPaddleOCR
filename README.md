@@ -254,6 +254,6 @@ GPU 相关的问题见 [平台与后端](https://github.com/sdcb/SimdPaddleOCR/b
 
 ## 微信群
 
-![](https://io.starworks.cc:88/cv-public/2026/ocr-wxg-qr.png?1207)
+![](https://io.starworks.cc:88/cv-public/2026/ocr-wxg-qr.png?1210)
 
 如果微信群二维码过期了，请加入 QQ 群 [C#/.NET计算机视觉技术交流 579060605](https://qm.qq.com/q/bPw5jAK4qk)。
