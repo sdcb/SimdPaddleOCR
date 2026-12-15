@@ -249,6 +249,50 @@ public sealed class PaddleOcrRecognizer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Recognizes one text-line crop and returns the raw per-time-step class scores instead of a
+    /// decoded line, for callers that run their own CTC decoding. The crop is preprocessed exactly as
+    /// <see cref="Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>
+    /// does; the graph runs to its logits (or to its softmax output when it has no logits plane), so
+    /// the greedy argmax of every row is the class the fused path decodes. No character filter and no
+    /// right-to-left reordering apply: the scores are in visual order over every class.
+    /// </summary>
+    /// <returns>The scores in a pooled buffer; dispose the result when done.</returns>
+    public PaddleOcrFrameScores RecognizeFrameScores(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
+        int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(PaddleOcrRecognizer));
+        sourceStride = ImagePixels.ResolveStride(sourceWidth, sourceStride, format);
+        if ((long)sourceWidth * sourceHeight > _options.MaxImagePixels)
+            throw new InvalidOperationException("Source image exceeds MaxImagePixels.");
+        int targetWidth = SelectTargetWidth(sourceWidth, sourceHeight);
+        IOcrSession session = RentSession(1, targetWidth);
+        session.IntraOpThreads = _compiled.IntraOpThreads;
+        session.Reshape([1, 3, 48, targetWidth]);
+        Span<float> input = session.InputData;
+        try
+        {
+            int resizedWidth = PPOCRPreprocess.Rec(source, sourceWidth, sourceHeight, sourceStride,
+                targetWidth, input, session.InputIsNhwc, format);
+            ReadOnlySpan<float> dense = session.RunInternalSkipFinalSoftmax(input, out bool logits);
+            int[] shape = session.OutputShape.Dimensions;
+            if (shape.Length != 3 || shape[0] != 1 || shape[2] != ClassCount)
+                throw new InvalidDataException("Recognizer output shape is incompatible with dictionary.");
+            int timeSteps = shape[1];
+            if (dense.Length != checked(timeSteps * ClassCount))
+                throw new InvalidDataException("Recognizer output size mismatch.");
+            float[] values = PooledArrays.Rent<float>(dense.Length);
+            dense.CopyTo(values);
+            return new PaddleOcrFrameScores(values, timeSteps, ClassCount, resizedWidth, targetWidth,
+                logits ? PaddleOcrFrameScoreKind.Logits : PaddleOcrFrameScoreKind.Probabilities);
+        }
+        finally
+        {
+            if (!session.GpuAlive) _gpuRecAlive = false;
+            ReturnSession(session);
+        }
+    }
+
     private IOcrSession RentSession(int batch, int width)
     {
         if (_disposed) throw new ObjectDisposedException(nameof(PaddleOcrRecognizer));

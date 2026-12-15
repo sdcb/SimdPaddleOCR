@@ -112,3 +112,17 @@ foreach (PaddleOcrLine line in result.Lines)
 ```
 
 Character boxes are estimated from the CTC alignment (gaps are split at the midpoint), good enough for per-character overlays and redaction. The default is `false`, so you pay nothing unless you ask for it.
+
+## Raw frame scores
+
+`PaddleOcrRecognizer.RecognizeFrameScores` returns the recognizer's per-time-step class scores for one line instead of decoded text, for your own CTC decoding (beam search, lexicon or language-model rescoring):
+
+```csharp
+using PaddleOcrFrameScores scores = recognizer.RecognizeFrameScores(crop, width, height);
+for (int t = 0; t < scores.TimeSteps; t++)
+{
+    ReadOnlySpan<float> row = scores.GetRow(t);   // ClassCount values: 0 blank, 1..N labels, N + 1 space
+}
+```
+
+`Kind` says whether the values are logits (the usual case; apply a softmax for probabilities) or the model's softmax output. The crop is preprocessed as `Recognize` does, and the greedy argmax of each row is the class `Recognize` decodes; no character filter or right-to-left reordering applies. The scores live in a pooled buffer, so dispose the result.
