@@ -15,27 +15,56 @@ namespace Sdcb.SimdPaddleOCR.OnnxSharp;
 internal static class OcrSessionFactory
 {
     internal static IOcrSession Create(CompiledModel compiled, OcrBackend backend)
+        => CreateResolved(compiled, Resolve(backend), allowCpuFallback: true);
+
+    internal static IOcrSession CreateResolved(CompiledModel compiled, OcrBackend backend, bool allowCpuFallback)
     {
 #if NET10_0_OR_GREATER
-        if (IsMetalSelected(backend))
-        {
-            if (MetalUsable(backend)) return new GpuOcrSession(compiled, metal: true);
-            return new CpuOcrSession(compiled);
-        }
-        if (VulkanUsable(backend)) return new GpuOcrSession(compiled, metal: false);
+        if (backend is OcrBackend.Metal or OcrBackend.Vulkan)
+            return new GpuOcrSession(compiled, backend == OcrBackend.Metal, allowCpuFallback);
 #endif
         return new CpuOcrSession(compiled);
     }
 
     /// <summary>True when the option resolves to a GPU session on the probed device.</summary>
-    internal static bool IsGpuBackend(OcrBackend backend)
+    internal static bool IsGpuBackend(OcrBackend backend) => Resolve(backend) != OcrBackend.Cpu;
+
+    internal static OcrBackend Resolve(OcrBackend backend, bool allowCpuFallback = true)
     {
 #if NET10_0_OR_GREATER
-        return IsMetalSelected(backend) ? MetalUsable(backend) : VulkanUsable(backend);
-#else
-        _ = backend;
-        return false;
+        if (IsMetalSelected(backend))
+        {
+            if (s_mtl.Value is not null) return OcrBackend.Metal;
+        }
+        else if (VulkanUsable(backend)) return OcrBackend.Vulkan;
 #endif
+        if (!allowCpuFallback && backend != OcrBackend.Cpu)
+            throw new PlatformNotSupportedException($"No usable GPU for {backend}; CPU fallback is disabled.");
+        return OcrBackend.Cpu;
+    }
+
+    internal sealed class StageBackend(OcrBackend backend, bool allowCpuFallback)
+    {
+        private readonly OcrBackend _selected = OcrSessionFactory.Resolve(backend, allowCpuFallback);
+        private volatile bool _lastUsedCpu = false;
+
+        internal OcrBackend Effective => _lastUsedCpu ? OcrBackend.Cpu : _selected;
+
+        internal IOcrSession Create(CompiledModel compiled) =>
+            OcrSessionFactory.CreateResolved(compiled, _selected, allowCpuFallback);
+
+        internal bool CanPool(IOcrSession session)
+        {
+#if NET10_0_OR_GREATER
+            if (session is GpuOcrSession gpu)
+            {
+                if (gpu.Failed) return false;
+                _lastUsedCpu = !gpu.GpuAlive || gpu.UsedCpu;
+                gpu.UsedCpu = false;
+            }
+#endif
+            return true;
+        }
     }
 
 #if NET10_0_OR_GREATER
@@ -94,6 +123,5 @@ internal static class OcrSessionFactory
         return vk.Device.CooperativeMatrixFp16 || vk.Device.SubgroupSizeMin >= 64 || explicitChoice;
     }
 
-    private static bool MetalUsable(OcrBackend backend) => IsMetalSelected(backend) && s_mtl.Value is not null;
 #endif
 }

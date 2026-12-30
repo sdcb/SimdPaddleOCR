@@ -42,6 +42,37 @@ public class GpuFallbackTests
     }
 
     [Fact]
+    public void StrictModePropagatesFailureAndDiscardsSession()
+    {
+        using CompiledModel compiled = Compile();
+        var failure = new InvalidOperationException("injected");
+        using var s = new GpuOcrSession(compiled, metal: true, allowCpuFallback: false) { FaultInjection = () => failure };
+        s.Reshape([2, 3, 4, 5]);
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => { s.RunInternal(s.InputData); }));
+        Assert.True(s.Failed);
+        Assert.False(s.UsedCpu);
+    }
+
+    [Fact]
+    public void UnavailableGpuRespectsStagePolicy()
+    {
+        if (OperatingSystem.IsMacOS()) Assert.Skip("Metal may be available");
+        using var models = PaddleOcrModelSet.Load(Models.ChineseV6Tiny.ChineseV6TinyModels.Default);
+        using var ocr = new PaddleOcrAll(models, new PaddleOcrOptions
+        {
+            Detector = new() { Backend = OcrBackend.Metal },
+            Classifier = new() { Backend = OcrBackend.Metal },
+            Recognizer = new() { Backend = OcrBackend.Cpu, AllowCpuFallback = false },
+            UseDirectionClassification = true,
+        });
+        Assert.Equal(OcrBackend.Cpu, ocr.Detector.EffectiveBackend);
+        Assert.Equal(OcrBackend.Cpu, ocr.Classifier!.EffectiveBackend);
+        Assert.Equal(OcrBackend.Cpu, ocr.Recognizer.EffectiveBackend);
+        Assert.Throws<PlatformNotSupportedException>(() => new PaddleOcrDetector(models.DetectionModel,
+            new() { Backend = OcrBackend.Metal, AllowCpuFallback = false }));
+    }
+
+    [Fact]
     public void CompileFailure_FallsBackToCpu()
     {
         using CompiledModel compiled = Compile();

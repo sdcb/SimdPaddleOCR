@@ -11,6 +11,27 @@ namespace Sdcb.SimdPaddleOCR.UnitTests;
 public class VulkanDeviceLossTests
 {
     [Fact]
+    public async Task StrictOcr_PropagatesDeviceLossAndCanRetry()
+    {
+        if (Environment.GetEnvironmentVariable("SIMDONNX_TEST_DEVICELOSS") != "1") Assert.Skip("opt-in: SIMDONNX_TEST_DEVICELOSS=1");
+        if (!VkBackend.TryGetDefault(out var before)) Assert.Skip("no Vulkan device");
+        using PaddleOcrAll ocr = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Default,
+            new PaddleOcrOptions
+            {
+                Detector = new() { Backend = OcrBackend.Vulkan, AllowCpuFallback = false },
+                Classifier = new() { Backend = OcrBackend.Vulkan, AllowCpuFallback = false },
+                Recognizer = new() { Backend = OcrBackend.Vulkan, AllowCpuFallback = false },
+            }, cancellationToken: TestContext.Current.CancellationToken);
+        (byte[] bgr, int w, int h) = Stripes();
+        var first = ocr.Run(bgr, w, h, w * 3);
+        before!.Dev.Lost = true;
+        Assert.Throws<VkDeviceLostException>(() => ocr.Run(bgr, w, h, w * 3));
+        Assert.Equal(first.Text, ocr.Run(bgr, w, h, w * 3).Text);
+        Assert.Equal(OcrBackend.Vulkan, ocr.Detector.EffectiveBackend);
+        Assert.Equal(OcrBackend.Vulkan, ocr.Recognizer.EffectiveBackend);
+    }
+
+    [Fact]
     public async Task Ocr_RecoversFromDeviceLoss()
     {
         if (Environment.GetEnvironmentVariable("SIMDONNX_TEST_DEVICELOSS") != "1") Assert.Skip("opt-in: SIMDONNX_TEST_DEVICELOSS=1");
@@ -28,9 +49,12 @@ public class VulkanDeviceLossTests
         (byte[] bgr, int w, int h) = Stripes();
 
         PaddleOcrResult first = ocr.Run(bgr, w, h, w * 3);
+        Assert.Equal(OcrBackend.Vulkan, ocr.Detector.EffectiveBackend);
         before.Dev.Lost = true;
         PaddleOcrResult second = ocr.Run(bgr, w, h, w * 3);   // the lost call may finish on the CPU
+        Assert.Equal(OcrBackend.Cpu, ocr.Detector.EffectiveBackend);
         PaddleOcrResult third = ocr.Run(bgr, w, h, w * 3);    // back on a fresh device
+        Assert.Equal(OcrBackend.Vulkan, ocr.Detector.EffectiveBackend);
 
         Assert.NotSame(before, VkBackend.Default);
         Assert.NotEqual(0, first.DetectedCount);

@@ -49,21 +49,27 @@ public sealed class PaddleOcrAll : IDisposable
 
     private PaddleOcrModelSet? _ownedModels;
 
+    private static PaddleOcrAll FromLoadedModels(PaddleOcrModelSet models, PaddleOcrOptions? options)
+    {
+        try { return new PaddleOcrAll(models, options); }
+        catch { models.Dispose(); throw; }
+    }
+
     public static PaddleOcrAll Load(string detectionPath, string? classificationPath, string recognitionPath, string dictionaryPath, PaddleOcrOptions? options = null)
-        => new(PaddleOcrModelSet.Load(detectionPath, classificationPath, recognitionPath, dictionaryPath), options);
+        => FromLoadedModels(PaddleOcrModelSet.Load(detectionPath, classificationPath, recognitionPath, dictionaryPath), options);
 
     public static async Task<PaddleOcrAll> LoadAsync(string detectionPath, string? classificationPath,
         string recognitionPath, string dictionaryPath, PaddleOcrOptions? options = null,
         CancellationToken cancellationToken = default)
-        => new(await PaddleOcrModelSet.LoadAsync(detectionPath, classificationPath, recognitionPath,
+        => FromLoadedModels(await PaddleOcrModelSet.LoadAsync(detectionPath, classificationPath, recognitionPath,
             dictionaryPath, cancellationToken).ConfigureAwait(false), options);
 
     public static PaddleOcrAll Load(PaddleOcrModelBundle bundle, PaddleOcrOptions? options = null)
-        => new(PaddleOcrModelSet.Load(bundle), options);
+        => FromLoadedModels(PaddleOcrModelSet.Load(bundle), options);
 
     public static async Task<PaddleOcrAll> LoadAsync(PaddleOcrModelBundle bundle,
         PaddleOcrOptions? options = null, CancellationToken cancellationToken = default)
-        => new(await PaddleOcrModelSet.LoadAsync(bundle, cancellationToken).ConfigureAwait(false), options);
+        => FromLoadedModels(await PaddleOcrModelSet.LoadAsync(bundle, cancellationToken).ConfigureAwait(false), options);
 
     /// <summary>Loads a complete OCR pipeline directly from model streams.</summary>
     public static PaddleOcrAll Load(
@@ -72,7 +78,7 @@ public sealed class PaddleOcrAll : IDisposable
         Stream recognitionOnnx,
         Stream dictionaryUtf8,
         PaddleOcrOptions? options = null)
-        => new(PaddleOcrModelSet.Load(detectionOnnx, classificationOnnx, recognitionOnnx, dictionaryUtf8), options);
+        => FromLoadedModels(PaddleOcrModelSet.Load(detectionOnnx, classificationOnnx, recognitionOnnx, dictionaryUtf8), options);
 
     public static async Task<PaddleOcrAll> LoadAsync(
         Stream detectionOnnx,
@@ -81,7 +87,7 @@ public sealed class PaddleOcrAll : IDisposable
         Stream dictionaryUtf8,
         PaddleOcrOptions? options = null,
         CancellationToken cancellationToken = default)
-        => new(await PaddleOcrModelSet.LoadAsync(detectionOnnx, classificationOnnx, recognitionOnnx,
+        => FromLoadedModels(await PaddleOcrModelSet.LoadAsync(detectionOnnx, classificationOnnx, recognitionOnnx,
             dictionaryUtf8, cancellationToken).ConfigureAwait(false), options);
 
     public PaddleOcrAll(
@@ -127,9 +133,6 @@ public sealed class PaddleOcrAll : IDisposable
         _cropWorkers = _options.PreprocessWorkerCount == 0
             ? Parallelism.ResolveCropWorkers(_options.LineWorkerCount)
             : Math.Min(_options.PreprocessWorkerCount, Environment.ProcessorCount);
-        _detector = new PaddleOcrDetector(detectorModel ?? throw new ArgumentNullException(nameof(detectorModel)), _options.Detector,
-            ResolveDetectorIntraThreads(_options));
-        _classifier = classifierModel is null ? null : new PaddleOcrClassifier(classifierModel, _options.Classifier);
         _recIntraOpBase = Parallelism.ResolveRecognizerIntraOp(_lineWorkers);
         // Tail boost ceiling: CompiledModel clamps to 16 anyway. The NHWC
         // kernels are FMA-bound and the detector measured faster at 16 than
@@ -139,10 +142,21 @@ public sealed class PaddleOcrAll : IDisposable
         _gpuCtcIntraOpThreads = _options.GpuCtcIntraOpThreads == 0
             ? _recIntraOpMax
             : Math.Min(_options.GpuCtcIntraOpThreads, Environment.ProcessorCount);
-        _recognizer = new PaddleOcrRecognizer(recognizerModel ?? throw new ArgumentNullException(nameof(recognizerModel)),
-            dictionaryUtf8, _options.Recognizer, ownsModel: false,
-            _recIntraOpBase);
-        _recGpu = OnnxSharp.OcrSessionFactory.IsGpuBackend(_options.Recognizer.Backend);
+        _detector = new PaddleOcrDetector(detectorModel ?? throw new ArgumentNullException(nameof(detectorModel)), _options.Detector,
+            ResolveDetectorIntraThreads(_options));
+        try
+        {
+            _classifier = classifierModel is null ? null : new PaddleOcrClassifier(classifierModel, _options.Classifier);
+            _recognizer = new PaddleOcrRecognizer(recognizerModel ?? throw new ArgumentNullException(nameof(recognizerModel)),
+                dictionaryUtf8, _options.Recognizer, ownsModel: false, _recIntraOpBase);
+        }
+        catch
+        {
+            _classifier?.Dispose();
+            _detector.Dispose();
+            throw;
+        }
+        _recGpu = _recognizer.EffectiveBackend != OcrBackend.Cpu;
         _recBatchEffective = _options.HasExplicitRecBatchLines ? _options.RecBatchLines
             : _recGpu ? 16 : _options.RecBatchLines;
     }

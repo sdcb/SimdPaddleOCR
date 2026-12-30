@@ -46,6 +46,10 @@ using PaddleOcrAll ocr = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Defaul
 
 Vulkan 直连系统加载器，macOS arm64 走 Metal。完全不用 GPU 就显式 `OcrBackend.Cpu`。GPU 后端只在 `net10.0` 下可用。文档理解和多语种的入口类也在各自的 Options 里提供 `Backend`。
 
+`Backend` 是配置值。`ocr.Detector.EffectiveBackend`、`ocr.Classifier?.EffectiveBackend` 和 `ocr.Recognizer.EffectiveBackend` 在首次使用前表示探测选中的后端，之后表示该阶段最近归还的会话所用的后端。设备丢失时可能暂时显示 `Cpu`，恢复后再次显示 `Vulkan`。并发时这不是单个请求的执行记录。
+
+默认允许 GPU 不可用或执行失败时回退 CPU。需要强制使用 Vulkan 时，在每个启用阶段的选项中设置 `Backend = OcrBackend.Vulkan, AllowCpuFallback = false`。探测失败时构造或加载会抛出 `PlatformNotSupportedException`；模型按需编译，运行时的 GPU 错误在预热或推理时原样抛出。严格模式下 `Auto` 必须选中 GPU，显式 `Cpu` 仍然允许。Vulkan 使用系统内存暂存数据仍属于 GPU 执行。
+
 ### GPU 模式的 CPU 线程预算
 
 GPU OCR 仍在 CPU 上执行裁剪、缩放归一化，以及识别结果的词表投影和 ArgMax。可分别通过 `PreprocessWorkerCount` 与 `GpuCtcIntraOpThreads` 控制这些阶段的线程数：

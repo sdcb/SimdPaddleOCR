@@ -16,6 +16,10 @@ public sealed class PaddleOcrRecognizer : IDisposable
     private readonly int _maxLabelChars;
     private readonly bool _visualToLogical;
     private readonly PaddleOcrRecognizerOptions _options;
+    private readonly OcrSessionFactory.StageBackend _backend;
+
+    /// <summary>Backend of the last returned session, or the selected backend before first use.</summary>
+    public OcrBackend EffectiveBackend => _backend.Effective;
     private readonly CompiledModel _compiled;
     private readonly bool _ownsModel;
     private readonly List<IOcrSession> _sessions = [];
@@ -74,6 +78,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
         try
         {
             _options = options ?? new PaddleOcrRecognizerOptions();
+            _backend = new(_options.Backend, _options.AllowCpuFallback);
             if (_options.MaxPooledSessions < 0) throw new ArgumentOutOfRangeException(nameof(options));
             // Not a public knob: leftover cores after LineWorkerCount, cap 4.
             // Standalone Recognizer (intraOpThreads 0) assumes one in-flight
@@ -256,7 +261,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
         IOcrSession? session = TryTakeBestFit(volume);
         if (session is null)
         {
-            session = OnnxSharp.OcrSessionFactory.Create(_compiled, _options.Backend);
+            session = _backend.Create(_compiled);
             // RunCtcGraph stops before the vocab MatMul; do not plan the
             // [T×vocab] logits/softmax planes that path never writes.
             session.PlanForCtcProjection = true;
@@ -525,7 +530,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
         IOcrSession? session = TryTakeBestFit(volume);
         if (session is null)
         {
-            session = OnnxSharp.OcrSessionFactory.Create(_compiled, _options.Backend);
+            session = _backend.Create(_compiled);
             session.PlanForCtcProjection = true;
         }
         return session;
@@ -571,6 +576,11 @@ public sealed class PaddleOcrRecognizer : IDisposable
 
     private void ReturnSession(IOcrSession session)
     {
+        if (!_backend.CanPool(session))
+        {
+            session.Dispose();
+            return;
+        }
         lock (_poolLock)
         {
             if (_disposed || _sessions.Count >= _options.MaxPooledSessions)
