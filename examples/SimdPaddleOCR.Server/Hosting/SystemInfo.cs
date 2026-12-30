@@ -47,7 +47,7 @@ public sealed class SystemInfo(IOptions<ServerOptions> options, InferenceGate ga
             new RuntimeInfo(RuntimeInformation.FrameworkDescription, RuntimeInformation.OSDescription,
                 RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
                 Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true"),
-            new HardwareInfo(Cpu.Value, Environment.ProcessorCount, Isa, o.Backend.ToString()),
+            new HardwareInfo(Cpu.Value, Environment.ProcessorCount, Isa, o.Backend),
             new MemoryInfo(process.WorkingSet64, process.PeakWorkingSet64, GC.GetTotalMemory(false), gc.TotalAvailableMemoryBytes),
             new LimitsInfo(o.MaxUploadBytes, o.MaxImagePixels, o.MaxConcurrency, o.MaxQueue),
             gate.Statistics(),

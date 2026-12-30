@@ -41,7 +41,20 @@ public sealed class ServerOptions
     /// <summary>When set, <c>/api/*</c> requires <c>X-API-Key</c> or <c>Authorization: Bearer</c>.</summary>
     public string? ApiKey { get; set; }
 
-    public OcrBackend Backend { get; set; } = OcrBackend.Auto;
+    internal OcrBackend BackendOptions { get; private set; } = OcrBackend.Auto;
+
+    public string Backend
+    {
+        get => BackendOptions.ToString();
+        set => BackendOptions = value?.Trim().ToLowerInvariant() switch
+        {
+            "auto" => OcrBackend.Auto,
+            "cpu" => OcrBackend.Cpu,
+            "vulkan" => OcrBackend.Vulkan,
+            "metal" => OcrBackend.Metal,
+            _ => throw new ArgumentException($"OCR:Backend '{value}' must be Auto, Cpu, Vulkan or Metal."),
+        };
+    }
 
     /// <summary>Text-line CLS/REC workers per OCR request; 0 = automatic.</summary>
     [Range(0, 64)]
@@ -61,9 +74,9 @@ public sealed class ServerOptions
         UseDirectionClassification = UseDirectionClassification,
         LineWorkerCount = LineWorkerCount,
         DetIntraOpThreads = DetIntraOpThreads,
-        Detector = new PaddleOcrDetectorOptions { Backend = Backend, MaxImagePixels = MaxImagePixels },
-        Classifier = new PaddleOcrClassifierOptions { Backend = Backend, MaxImagePixels = MaxImagePixels },
-        Recognizer = new PaddleOcrRecognizerOptions { Backend = Backend, MaxImagePixels = MaxImagePixels },
+        Detector = new PaddleOcrDetectorOptions { Backend = BackendOptions, MaxImagePixels = MaxImagePixels },
+        Classifier = new PaddleOcrClassifierOptions { Backend = BackendOptions, MaxImagePixels = MaxImagePixels },
+        Recognizer = new PaddleOcrRecognizerOptions { Backend = BackendOptions, MaxImagePixels = MaxImagePixels },
     };
 }
 

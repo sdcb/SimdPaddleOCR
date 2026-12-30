@@ -12,6 +12,10 @@ public sealed class PaddleOcrDetector : IDisposable
     private static readonly long[] s_profileTicks = new long[3];
     private readonly Model _model;
     private readonly PaddleOcrDetectorOptions _options;
+    private readonly OcrSessionFactory.StageBackend _backend;
+
+    /// <summary>Backend of the last returned session, or the selected backend before first use.</summary>
+    public OcrBackend EffectiveBackend => _backend.Effective;
     internal PaddleOcrDetectorOptions ResolvedOptions => _options;
     private readonly int _intraOpThreads;
     private readonly CompiledModel _compiled;
@@ -40,6 +44,7 @@ public sealed class PaddleOcrDetector : IDisposable
         try
         {
             _options = ResolveOptions(model, options);
+            _backend = new(_options.Backend);
             if (_options.MaxSessionCacheEntries < 0) throw new ArgumentOutOfRangeException(nameof(options));
             if (_options.MaxPooledSessions < 0) throw new ArgumentOutOfRangeException(nameof(options));
             _intraOpThreads = MathCompat.Clamp(intraOpThreads, 1, 16);
@@ -194,12 +199,12 @@ public sealed class PaddleOcrDetector : IDisposable
             Interlocked.Decrement(ref _pooledCount);
             return session;
         }
-        return OnnxSharp.OcrSessionFactory.Create(_compiled, _options.Backend);
+        return _backend.Create(_compiled);
     }
 
     private void ReturnSession(IOcrSession session)
     {
-        if (_disposed)
+        if (!_backend.CanPool(session) || _disposed)
         {
             session.Dispose();
             return;

@@ -15,7 +15,10 @@ public sealed class PaddleOcrClassifier : IDisposable
     private readonly CompiledModel _compiled;
     private readonly ConcurrentBag<IOcrSession> _sessions = [];
     private readonly bool _ownsModel;
-    private readonly bool _gpuCapable;
+    private readonly OcrSessionFactory.StageBackend _backend;
+
+    /// <summary>Backend of the last returned session, or the selected backend before first use.</summary>
+    public OcrBackend EffectiveBackend => _backend.Effective;
     private int _pooledCount;
     private readonly PaddleOcrClassifierOptions _options;
     private bool _disposed;
@@ -36,6 +39,8 @@ public sealed class PaddleOcrClassifier : IDisposable
         if (model is null) throw new ArgumentNullException(nameof(model));
         try
         {
+            _options = options ?? new PaddleOcrClassifierOptions();
+            _backend = new(_options.Backend);
             _compiled = new CompiledModel(model, [1, 3, InputHeight, InputWidth], 1);
         }
         catch
@@ -44,8 +49,6 @@ public sealed class PaddleOcrClassifier : IDisposable
             throw;
         }
         _ownsModel = ownsModel;
-        _options = options ?? new PaddleOcrClassifierOptions();
-        _gpuCapable = OcrSessionFactory.IsGpuBackend(_options.Backend);
         if (_options.MaxPooledSessions < 0)
         {
             _compiled.Dispose();
@@ -102,7 +105,7 @@ public sealed class PaddleOcrClassifier : IDisposable
     }
 
     /// <summary>True when this classifier resolves to a GPU-backed session.</summary>
-    internal bool GpuCapable => _gpuCapable;
+    internal bool GpuCapable => EffectiveBackend is GpuBackend;
 
     /// <summary>
     /// Classifies <paramref name="count"/> tightly-packed crops in one batched
@@ -208,14 +211,14 @@ public sealed class PaddleOcrClassifier : IDisposable
             Interlocked.Decrement(ref _pooledCount);
             return session;
         }
-        IOcrSession s = OcrSessionFactory.Create(_compiled, _options.Backend);
+        IOcrSession s = _backend.Create(_compiled);
         s.PlanForCtcProjection = true;
         return s;
     }
 
     private void ReturnSession(IOcrSession session)
     {
-        if (_disposed)
+        if (!_backend.CanPool(session) || _disposed)
         {
             session.Dispose();
             return;

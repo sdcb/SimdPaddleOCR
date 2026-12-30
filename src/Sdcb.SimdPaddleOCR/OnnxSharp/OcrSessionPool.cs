@@ -9,7 +9,8 @@ namespace Sdcb.SimdPaddleOCR.OnnxSharp;
 internal sealed class OcrSessionPool : IDisposable
 {
     private readonly CompiledModel _compiled;
-    private readonly OcrBackend _backend;
+    private readonly OcrSessionFactory.StageBackend _backend;
+    internal OcrBackend EffectiveBackend => _backend.Effective;
     private readonly int _maxPooled;
     private readonly ConcurrentBag<IOcrSession> _sessions = [];
     private int _pooledCount;
@@ -19,7 +20,7 @@ internal sealed class OcrSessionPool : IDisposable
     {
         if (maxPooled < 0) throw new ArgumentOutOfRangeException(nameof(maxPooled));
         _compiled = compiled;
-        _backend = backend;
+        _backend = new(backend);
         _maxPooled = maxPooled;
     }
 
@@ -31,12 +32,12 @@ internal sealed class OcrSessionPool : IDisposable
             Interlocked.Decrement(ref _pooledCount);
             return session;
         }
-        return OcrSessionFactory.Create(_compiled, _backend);
+        return _backend.Create(_compiled);
     }
 
     internal void Return(IOcrSession session)
     {
-        if (_disposed)
+        if (!_backend.CanPool(session) || _disposed)
         {
             session.Dispose();
             return;

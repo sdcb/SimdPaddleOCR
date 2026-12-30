@@ -18,12 +18,12 @@ public class MultiOutputSessionTests
     }
 
     [Theory]
-    [InlineData(OcrBackend.Cpu)]
-    [InlineData(OcrBackend.Auto)]
-    public void AllOutputs_AfterRun(OcrBackend backend)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AllOutputs_AfterRun(bool auto)
     {
         var compiled = new CompiledModel(Load(), intraOpThreads: 1);
-        using IOcrSession s = OcrSessionFactory.Create(compiled, backend);
+        using IOcrSession s = OcrSessionFactory.Create(compiled, auto ? OcrBackend.Auto : OcrBackend.Cpu);
         int[] shape = [2, 3, 4, 5];
         s.Reshape(shape);
         float[] x = Enumerable.Range(0, 120).Select(i => (i % 17 - 8) / 4f).ToArray();

@@ -46,6 +46,12 @@ using PaddleOcrAll ocr = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Defaul
 
 Vulkan loads the system loader directly; Metal covers macOS arm64. Pass `OcrBackend.Cpu` to stay off the GPU entirely. GPU backends are only compiled in the `net10.0` target. The document-understanding and multilingual entry points take a `Backend` in their own options too.
 
+`Backend` is the requested setting. `ocr.Detector.EffectiveBackend`, `ocr.Classifier?.EffectiveBackend` and `ocr.Recognizer.EffectiveBackend` report the selected backend before first use, then the backend of the last session returned by that stage. Device loss can temporarily report `Cpu` before recovery to `Vulkan`. With concurrent calls this is not a per-request trace.
+
+CPU fallback is enabled by default. To require Vulkan, set `Backend = OcrBackend.Vulkan with { AllowCpuFallback = false }` on each enabled stage. The same immutable configuration can be shared across stages. Construction or loading throws `PlatformNotSupportedException` if the probe fails. Graphs compile lazily, so warm-up or inference propagates runtime GPU errors. `Metal` and `Auto` support the same option; strict `Auto` must select a GPU. Vulkan staging in system memory still counts as GPU execution.
+
+**Planned 3.1 breaking change:** `OcrBackend` is now a record rather than an enum. Assignments like `Backend = OcrBackend.Vulkan` still work, but rebuild existing applications. `EffectiveBackend` returns `OcrBackend` directly. Use `ocr.Recognizer.EffectiveBackend is VulkanBackend` because record equality also compares settings. Switch on `AutoBackend`, `CpuBackend`, `VulkanBackend` or `MetalBackend`. For attribute arguments or configuration binding, map strings to presets instead of using enum constants. The sample server still accepts the same `OCR:Backend` names.
+
 ### CPU thread budgets in GPU mode
 
 GPU OCR still runs the perspective crop, resize/normalize, and the vocabulary projection and ArgMax of the recognition results on the CPU. `PreprocessWorkerCount` and `GpuCtcIntraOpThreads` set the thread counts of these stages:

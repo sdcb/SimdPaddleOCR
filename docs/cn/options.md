@@ -46,6 +46,12 @@ using PaddleOcrAll ocr = await PaddleOcrAll.LoadAsync(ChineseV6TinyModels.Defaul
 
 Vulkan 直连系统加载器，macOS arm64 走 Metal。完全不用 GPU 就显式 `OcrBackend.Cpu`。GPU 后端只在 `net10.0` 下可用。文档理解和多语种的入口类也在各自的 Options 里提供 `Backend`。
 
+`Backend` 是配置值。`ocr.Detector.EffectiveBackend`、`ocr.Classifier?.EffectiveBackend` 和 `ocr.Recognizer.EffectiveBackend` 在首次使用前表示探测选中的后端，之后表示该阶段最近归还的会话所用的后端。设备丢失时可能暂时显示 `Cpu`，恢复后再次显示 `Vulkan`。并发时这不是单个请求的执行记录。
+
+默认允许 GPU 不可用或执行失败时回退 CPU。需要强制使用 Vulkan 时，在每个启用阶段的选项中设置 `Backend = OcrBackend.Vulkan with { AllowCpuFallback = false }`。也可以将同一个不可变配置传给多个阶段。探测失败时构造或加载会抛出 `PlatformNotSupportedException`；模型按需编译，运行时的 GPU 错误在预热或推理时原样抛出。`Metal` 和 `Auto` 也支持此设置；严格模式下 `Auto` 必须选中 GPU。Vulkan 使用系统内存暂存数据仍属于 GPU 执行。
+
+**3.1 迁移（计划中的破坏性变更）：** `OcrBackend` 从枚举改为 record，`Backend = OcrBackend.Vulkan` 等写法不变，但现有应用需要重新编译。`EffectiveBackend` 直接返回 `OcrBackend`。判断后端类型用 `ocr.Recognizer.EffectiveBackend is VulkanBackend`，因为 record 相等性还会比较配置。`switch` 可匹配 `AutoBackend`、`CpuBackend`、`VulkanBackend` 和 `MetalBackend`。原先使用枚举常量的特性参数或配置绑定需要改用字符串等形式，再映射到对应预设；示例服务器仍支持 `OCR:Backend` 的原有名称。
+
 ### GPU 模式的 CPU 线程预算
 
 GPU OCR 仍在 CPU 上执行裁剪、缩放归一化，以及识别结果的词表投影和 ArgMax。可分别通过 `PreprocessWorkerCount` 与 `GpuCtcIntraOpThreads` 控制这些阶段的线程数：

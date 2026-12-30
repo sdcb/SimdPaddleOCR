@@ -5,6 +5,8 @@ using Sdcb.SimdOnnx.Engine;
 
 namespace Sdcb.SimdPaddleOCR.OnnxSharp;
 
+using MetalBackend = Sdcb.SimdOnnx.Backends.Metal.MetalBackend;
+
 /// <summary>
 /// GPU <see cref="IOcrSession"/> over Sdcb.SimdOnnx's Vulkan / Metal graphs: per-shape compiled
 /// graphs (shared process-wide by the backend, weights in one per-model const store) and per-session
@@ -106,8 +108,13 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     private CpuOcrSession? _cpu;
     private bool _disposed;
 
-    internal GpuOcrSession(CompiledModel compiled, bool metal)
+    private readonly bool _allowCpuFallback;
+    internal bool Failed { get; private set; }
+    internal bool UsedCpu { get; set; }
+
+    internal GpuOcrSession(CompiledModel compiled, bool metal, bool allowCpuFallback = true)
     {
+        _allowCpuFallback = allowCpuFallback;
         _compiled = compiled;
         _metal = metal;
         _threads = compiled.IntraOpThreads;
@@ -447,7 +454,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
             }
             return true;
         });
-        bool deviceOk = true;
+        Exception? deviceError = null;
         try
         {
             int u = 0;
@@ -473,8 +480,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         }
         catch (Exception ex)
         {
-            Fallback(ex);
-            deviceOk = false;
+            deviceError = ex;
         }
         finally
         {
@@ -485,8 +491,10 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
             }
         }
         bool ok = consumer.GetAwaiter().GetResult();
-        try { runner.WaitAll(); } catch { /* reported above */ }
-        return deviceOk && ok;
+        if (deviceError is not null) { Fallback(deviceError); return false; }
+        try { runner.WaitAll(); }
+        catch (Exception ex) { Fallback(ex); return false; }
+        return ok;
     }
 
     private bool RunManyVulkan(CtcUnitsReady onReady)
@@ -557,7 +565,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
             }
             return true;
         });
-        bool deviceOk = true;
+        Exception? deviceError = null;
         try
         {
             int u = 0;
@@ -575,8 +583,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         }
         catch (Exception ex)
         {
-            Fallback(ex);
-            deviceOk = false;
+            deviceError = ex;
         }
         finally
         {
@@ -587,9 +594,11 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
             }
         }
         bool ok = consumer.GetAwaiter().GetResult();
-        if (!consumer.IsCompletedSuccessfully || !ok)
-            try { runner.WaitAll(); } catch { /* reported above */ }
-        return deviceOk && ok;
+        if (deviceError is not null) { Fallback(deviceError); return false; }
+        if (!ok)
+            try { runner.WaitAll(); }
+            catch (Exception ex) { Fallback(ex); return false; }
+        return ok;
     }
 
     public void NoteProfile(string operation, long started) =>
@@ -657,6 +666,11 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     private IExec Exec(Kind kind)
     {
         if (FaultInjection?.Invoke() is { } fault) throw fault;
+        if (_vkBuffers is { Backend.IsSuperseded: true })
+        {
+            // Another stage has already recreated the device. Its predecessor's recordings cannot run.
+            ReleaseExecs();
+        }
         string key = $"{kind}:{string.Join("x", _shape)}";
         for (int i = 0; i < _execs.Count; i++)
             if (_execs[i].key == key)
@@ -728,6 +742,12 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
     /// </summary>
     private CpuOcrSession Fallback(Exception ex)
     {
+        if (!_allowCpuFallback)
+        {
+            Failed = true;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw();
+        }
+        UsedCpu = true;
         if (_cpu is null)
         {
             Console.Error.WriteLine($"SimdPaddleOCR: {(_metal ? "Metal" : "Vulkan")} failed ({ex.GetType().Name}: {ex.Message}), falling back to CPU");
@@ -740,10 +760,7 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
                 cpu.Reshape(_shape);
                 _input.AsSpan(0, _volume).CopyTo(cpu.InputData);
             }
-            foreach (var (_, e) in _execs)
-                try { e.Dispose(); } catch { /* device may be lost */ }
-            _execs.Clear();
-            _lastFull = null;
+            ReleaseExecs();
             try { _runner?.Dispose(); } catch { /* lost device */ }
             _runner = null;
             try { _mtlRunner?.Dispose(); } catch { /* lost device */ }
@@ -752,8 +769,6 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
             _mtlArena = null;
             if (ex is VkDeviceLostException && ++_deviceLosses <= MaxDeviceLosses)
             {
-                try { _vkBuffers?.Dispose(); } catch { /* lost device */ }
-                _vkBuffers = null;
                 _lostCpu?.Dispose();
                 _lostCpu = cpu;
                 return cpu;
@@ -763,14 +778,21 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
         return _cpu;
     }
 
+    private void ReleaseExecs()
+    {
+        foreach (var (_, e) in _execs)
+            try { e.Dispose(); } catch { /* device may be lost */ }
+        _execs.Clear();
+        _lastFull = null;
+        try { _vkBuffers?.Dispose(); } catch { /* device may be lost */ }
+        _vkBuffers = null;
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        foreach (var (_, e) in _execs)
-            try { e.Dispose(); } catch { /* device may be lost */ }
-        _execs.Clear();
-        try { _vkBuffers?.Dispose(); } catch { /* device may be lost */ }
+        ReleaseExecs();
         try { _runner?.Dispose(); } catch { /* device may be lost */ }
         try { _mtlRunner?.Dispose(); } catch { /* device may be lost */ }
         try { _mtlArena?.Dispose(); } catch { /* device may be lost */ }
