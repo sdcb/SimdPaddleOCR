@@ -156,7 +156,7 @@ public sealed class PaddleOcrAll : IDisposable
             _detector.Dispose();
             throw;
         }
-        _recGpu = _recognizer.EffectiveBackend != OcrBackend.Cpu;
+        _recGpu = _recognizer.EffectiveBackend is GpuBackend;
         _recBatchEffective = _options.HasExplicitRecBatchLines ? _options.RecBatchLines
             : _recGpu ? 16 : _options.RecBatchLines;
     }

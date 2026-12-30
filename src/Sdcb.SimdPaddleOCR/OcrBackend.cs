@@ -1,14 +1,42 @@
 namespace Sdcb.SimdPaddleOCR;
 
-/// <summary>Compute backend for the OCR graph stages.</summary>
-public enum OcrBackend
+/// <summary>Immutable backend configuration. Use a <c>with</c> expression to customize a preset.</summary>
+public abstract record OcrBackend
 {
-    /// <summary>Prefer Metal on macOS arm64 and Vulkan elsewhere when a usable device exists, else CPU.</summary>
-    Auto,
-    /// <summary>Always run the CPU interpreter.</summary>
-    Cpu,
-    /// <summary>Run the graph on Vulkan; falls back to CPU when no usable device exists.</summary>
-    Vulkan,
-    /// <summary>Run the graph on Metal (macOS); falls back to CPU when no usable device exists.</summary>
-    Metal,
+    private protected OcrBackend() { }
+
+    public static AutoBackend Auto { get; } = new();
+    public static CpuBackend Cpu { get; } = new();
+    public static VulkanBackend Vulkan { get; } = new();
+    public static MetalBackend Metal { get; } = new();
+
+    public sealed override string ToString() => this switch
+    {
+        AutoBackend => nameof(Auto),
+        CpuBackend => nameof(Cpu),
+        VulkanBackend => nameof(Vulkan),
+        MetalBackend => nameof(Metal),
+        _ => GetType().Name,
+    };
 }
+
+/// <summary>Always use CPU inference.</summary>
+public sealed record CpuBackend : OcrBackend;
+
+/// <summary>Settings shared by automatic and explicit GPU selection.</summary>
+public abstract record GpuBackend : OcrBackend
+{
+    private protected GpuBackend() { }
+
+    /// <summary>Allow CPU inference if GPU selection or execution fails. Defaults to true.</summary>
+    public bool AllowCpuFallback { get; init; } = true;
+}
+
+/// <summary>Select a GPU automatically when available and suitable.</summary>
+public sealed record AutoBackend : GpuBackend;
+
+/// <summary>Request Vulkan inference.</summary>
+public sealed record VulkanBackend : GpuBackend;
+
+/// <summary>Request Metal inference on macOS.</summary>
+public sealed record MetalBackend : GpuBackend;

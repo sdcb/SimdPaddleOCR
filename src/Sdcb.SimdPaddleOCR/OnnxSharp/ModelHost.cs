@@ -51,7 +51,7 @@ internal sealed class ModelHost : IDisposable
                 probe = OcrSessionFactory.Create(compiled, OcrBackend.Cpu);
                 inspect(probe);
                 // a GPU pool would rent a different kind of session; Return disposes it past MaxPooledSessions
-                if (OcrSessionFactory.IsGpuBackend(backend)) probe.Dispose();
+                if (pool.EffectiveBackend is GpuBackend) probe.Dispose();
                 else pool.Return(probe);
                 probe = null;
             }

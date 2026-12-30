@@ -40,7 +40,7 @@ public sealed class PaddleOcrClassifier : IDisposable
         try
         {
             _options = options ?? new PaddleOcrClassifierOptions();
-            _backend = new(_options.Backend, _options.AllowCpuFallback);
+            _backend = new(_options.Backend);
             _compiled = new CompiledModel(model, [1, 3, InputHeight, InputWidth], 1);
         }
         catch
@@ -105,7 +105,7 @@ public sealed class PaddleOcrClassifier : IDisposable
     }
 
     /// <summary>True when this classifier resolves to a GPU-backed session.</summary>
-    internal bool GpuCapable => EffectiveBackend != OcrBackend.Cpu;
+    internal bool GpuCapable => EffectiveBackend is GpuBackend;
 
     /// <summary>
     /// Classifies <paramref name="count"/> tightly-packed crops in one batched

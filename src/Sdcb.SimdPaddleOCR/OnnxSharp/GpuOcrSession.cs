@@ -5,6 +5,8 @@ using Sdcb.SimdOnnx.Engine;
 
 namespace Sdcb.SimdPaddleOCR.OnnxSharp;
 
+using MetalBackend = Sdcb.SimdOnnx.Backends.Metal.MetalBackend;
+
 /// <summary>
 /// GPU <see cref="IOcrSession"/> over Sdcb.SimdOnnx's Vulkan / Metal graphs: per-shape compiled
 /// graphs (shared process-wide by the backend, weights in one per-model const store) and per-session

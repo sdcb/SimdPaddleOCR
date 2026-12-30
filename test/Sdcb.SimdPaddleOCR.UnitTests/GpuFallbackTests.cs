@@ -57,19 +57,22 @@ public class GpuFallbackTests
     public void UnavailableGpuRespectsStagePolicy()
     {
         if (OperatingSystem.IsMacOS()) Assert.Skip("Metal may be available");
-        using var models = PaddleOcrModelSet.Load(Models.ChineseV6Tiny.ChineseV6TinyModels.Default);
-        using var ocr = new PaddleOcrAll(models, new PaddleOcrOptions
+        var strict = OcrBackend.Metal with { AllowCpuFallback = false };
+        using var ocr = PaddleOcrAll.Load(Models.ChineseV6Tiny.ChineseV6TinyModels.Default, new PaddleOcrOptions
         {
             Detector = new() { Backend = OcrBackend.Metal },
             Classifier = new() { Backend = OcrBackend.Metal },
-            Recognizer = new() { Backend = OcrBackend.Cpu, AllowCpuFallback = false },
+            Recognizer = new() { Backend = OcrBackend.Cpu },
             UseDirectionClassification = true,
         });
-        Assert.Equal(OcrBackend.Cpu, ocr.Detector.EffectiveBackend);
-        Assert.Equal(OcrBackend.Cpu, ocr.Classifier!.EffectiveBackend);
-        Assert.Equal(OcrBackend.Cpu, ocr.Recognizer.EffectiveBackend);
-        Assert.Throws<PlatformNotSupportedException>(() => new PaddleOcrDetector(models.DetectionModel,
-            new() { Backend = OcrBackend.Metal, AllowCpuFallback = false }));
+        Assert.IsType<CpuBackend>(ocr.Detector.EffectiveBackend);
+        Assert.IsType<CpuBackend>(ocr.Classifier!.EffectiveBackend);
+        Assert.IsType<CpuBackend>(ocr.Recognizer.EffectiveBackend);
+        Assert.Throws<PlatformNotSupportedException>(() => PaddleOcrAll.Load(
+            Models.ChineseV6Tiny.ChineseV6TinyModels.Default,
+            new PaddleOcrOptions { Detector = new() { Backend = strict } }));
+        using CompiledModel compiled = Compile();
+        Assert.Throws<PlatformNotSupportedException>(() => new OcrSessionPool(compiled, strict, maxPooled: 1));
     }
 
     [Fact]

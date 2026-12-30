@@ -78,7 +78,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
         try
         {
             _options = options ?? new PaddleOcrRecognizerOptions();
-            _backend = new(_options.Backend, _options.AllowCpuFallback);
+            _backend = new(_options.Backend);
             if (_options.MaxPooledSessions < 0) throw new ArgumentOutOfRangeException(nameof(options));
             // Not a public knob: leftover cores after LineWorkerCount, cap 4.
             // Standalone Recognizer (intraOpThreads 0) assumes one in-flight

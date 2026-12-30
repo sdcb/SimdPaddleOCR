@@ -44,7 +44,7 @@ public sealed class PaddleOcrDetector : IDisposable
         try
         {
             _options = ResolveOptions(model, options);
-            _backend = new(_options.Backend, _options.AllowCpuFallback);
+            _backend = new(_options.Backend);
             if (_options.MaxSessionCacheEntries < 0) throw new ArgumentOutOfRangeException(nameof(options));
             if (_options.MaxPooledSessions < 0) throw new ArgumentOutOfRangeException(nameof(options));
             _intraOpThreads = MathCompat.Clamp(intraOpThreads, 1, 16);
@@ -97,8 +97,7 @@ public sealed class PaddleOcrDetector : IDisposable
             BoxThreshold = boxThreshold,
             UnclipRatio = unclipRatio,
             MaxImagePixels = source.MaxImagePixels,
-            Backend = source.Backend,
-            AllowCpuFallback = source.AllowCpuFallback
+            Backend = source.Backend
         };
     }
 

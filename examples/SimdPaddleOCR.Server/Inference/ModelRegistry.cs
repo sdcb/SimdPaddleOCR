@@ -70,7 +70,7 @@ public sealed class ModelRegistry : IDisposable
         DefaultModel = _options.DefaultModel.Trim().ToLowerInvariant();
         ModelCatalog.TryNormalizeLanguage(_options.DefaultLanguage, out string language);
         DefaultLanguage = language;
-        OcrBackend backend = _options.Backend;
+        OcrBackend backend = _options.BackendOptions;
         long maxPixels = _options.MaxImagePixels;
 
         AddOcr("tiny", ChineseV6TinyModels.Default, ChineseV6TinyModel.Detection, ChineseV6TinyModel.Recognition);

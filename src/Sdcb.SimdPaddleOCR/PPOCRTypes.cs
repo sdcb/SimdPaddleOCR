@@ -50,8 +50,6 @@ public sealed class PaddleOcrDetectorOptions
     public long MaxImagePixels { get; init; } = 40_000_000;
     /// <summary>Compute backend for the detection graph. Default <see cref="OcrBackend.Auto"/>.</summary>
     public OcrBackend Backend { get; init; } = OcrBackend.Auto;
-    /// <summary>Allow CPU execution if GPU selection or execution fails. Explicit CPU is always allowed.</summary>
-    public bool AllowCpuFallback { get; init; } = true;
 }
 
 /// <summary>Options for the direction classifier.</summary>
@@ -59,8 +57,6 @@ public sealed class PaddleOcrClassifierOptions
 {
     /// <summary>Compute backend for the classification graph. Default <see cref="OcrBackend.Auto"/>.</summary>
     public OcrBackend Backend { get; init; } = OcrBackend.Auto;
-    /// <summary>Allow CPU execution if GPU selection or execution fails. Explicit CPU is always allowed.</summary>
-    public bool AllowCpuFallback { get; init; } = true;
     public long MaxImagePixels { get; init; } = 40_000_000;
     /// <summary>
     /// Upper bound on pooled reusable sessions. Sessions returned while the pool
@@ -115,8 +111,6 @@ public sealed class PaddleOcrRecognizerOptions
     public long MaxImagePixels { get; init; } = 40_000_000;
     /// <summary>Compute backend for the recognition graph. Default <see cref="OcrBackend.Auto"/>.</summary>
     public OcrBackend Backend { get; init; } = OcrBackend.Auto;
-    /// <summary>Allow CPU execution if GPU selection or execution fails. Explicit CPU is always allowed.</summary>
-    public bool AllowCpuFallback { get; init; } = true;
     /// <summary>
     /// Right-to-left text ordering. Default <see cref="PaddleOcrBidiMode.Auto"/>: reordered to logical
     /// order only for dictionaries with right-to-left letters (e.g. the PP-OCRv5 Arabic model).
