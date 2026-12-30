@@ -248,7 +248,9 @@ GPU 相关的问题见 [平台与后端](https://github.com/sdcb/SimdPaddleOCR/b
 
 感谢 [AbcRed AI](https://ai.abc.red/account/register?inviteCode=dvgkwx4w) 对本项目的赞助支持。
 
-本项目中大量深度优化（SIMD 算子、GPU 后端、Vulkan / Metal shader 等）都是借助 Fable 5.1 / Opus 5.5 等当红旗舰模型强力推进完成的，AbcRed AI 提供的稳定、充足的模型额度，让这些高强度的优化迭代得以持续进行。
+本项目中大量深度优化，包括 SIMD 算子、GPU 后端、Vulkan / Metal Shader 等，都离不开 AI 编程助手的深度参与。AbcRed AI 提供的充足模型额度，让这些高强度的优化迭代得以持续进行。
+
+AbcRed AI 提供 GPT、DeepSeek 等主流大模型的 API 服务，兼容 OpenAI 接口，方便接入各类 AI 编程工具。
 
 👉 [点击注册 AbcRed AI](https://ai.abc.red/account/register?inviteCode=dvgkwx4w)（邀请码：`dvgkwx4w`）
 
