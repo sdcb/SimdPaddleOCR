@@ -42,7 +42,7 @@ public class FrameScoresTests
     [InlineData(1024)]
     public void GraphWithoutSoftmaxReturnsItsOutputUnclassified(int commonShift)
     {
-        // FusedCtcScore without its final Softmax (build/create-frame-score-fixture.py).
+        // FusedCtcScore without its final Softmax (build/create-frame-score-fixture.cs).
         using var recognizer = CreateRecognizer("LinearCtcScore");
         int[] emits = [1, 1, 0, 1, 1, 0, 1, 1];
 

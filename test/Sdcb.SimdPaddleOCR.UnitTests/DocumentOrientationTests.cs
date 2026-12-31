@@ -5,7 +5,7 @@ namespace Sdcb.SimdPaddleOCR.UnitTests;
 
 /// <summary>
 /// Document orientation stage: PaddleX preprocessing against OpenCV golden values, page rotation and
-/// its inverse mapping, and the classifier on tiny stand-in models (build/create-orientation-test-fixtures.py).
+/// its inverse mapping, and the classifier on tiny stand-in models (build/create-orientation-test-fixtures.cs).
 /// Ported from sdcb/SimdPaddleOCR#32 by hnlyf168.
 /// </summary>
 public class DocumentOrientationTests

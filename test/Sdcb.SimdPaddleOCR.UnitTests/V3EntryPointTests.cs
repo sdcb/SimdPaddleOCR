@@ -4,8 +4,8 @@ using System.Text;
 namespace Sdcb.SimdPaddleOCR.UnitTests;
 
 /// <summary>
-/// 3.0 entry points on tiny stand-in models (build/create-orientation-test-fixtures.py,
-/// build/create-v3-unit-fixtures.py). The real models are checked by the CLI smoke
+/// 3.0 entry points on tiny stand-in models (build/create-orientation-test-fixtures.cs,
+/// build/create-v3-unit-fixtures.cs). The real models are checked by the CLI smoke
 /// (<c>--v3</c>) against PaddleX goldens.
 /// </summary>
 public class V3EntryPointTests
