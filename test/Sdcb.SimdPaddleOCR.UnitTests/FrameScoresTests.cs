@@ -22,6 +22,7 @@ public class FrameScoresTests
 
         using PaddleOcrFrameScores scores = recognizer.RecognizeFrameScores(Crop(emits, commonShift), Width, Height);
 
+        Assert.Equal(PaddleOcrFrameScoreKind.Logits, scores.Kind);
         Assert.Equal(Steps, scores.TimeSteps);
         Assert.Equal(Classes, scores.ClassCount);
         Assert.Equal(recognizer.ClassCount, scores.ClassCount);
@@ -30,9 +31,33 @@ public class FrameScoresTests
         for (int step = 0; step < Steps; step++)
         {
             double[] expected = ExpectedProbabilities(commonShift, emits[step] == 1 ? 1 : -1, step % 2 == 0 ? 1 : -1);
-            double[] actual = ToProbabilities(scores.GetRow(step), scores.Kind);
+            double[] actual = Softmax(ToDoubles(scores.GetRow(step)));
             for (int c = 0; c < Classes; c++)
                 Assert.InRange(Math.Abs(actual[c] - expected[c]), 0, 1e-5);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1024)]
+    [InlineData(1024)]
+    public void GraphWithoutSoftmaxReturnsItsOutputUnclassified(int commonShift)
+    {
+        // FusedCtcScore without its final Softmax (build/create-frame-score-fixture.py).
+        using var recognizer = CreateRecognizer("LinearCtcScore");
+        int[] emits = [1, 1, 0, 1, 1, 0, 1, 1];
+
+        using PaddleOcrFrameScores scores = recognizer.RecognizeFrameScores(Crop(emits, commonShift), Width, Height);
+
+        Assert.Equal(PaddleOcrFrameScoreKind.ModelOutput, scores.Kind);
+        Assert.Equal(Steps, scores.TimeSteps);
+        Assert.Equal(Classes, scores.ClassCount);
+        Assert.Equal(Steps * Classes, scores.Values.Length);
+        for (int step = 0; step < Steps; step++)
+        {
+            double[] expected = ExpectedLogits(commonShift, emits[step] == 1 ? 1 : -1, step % 2 == 0 ? 1 : -1);
+            double[] actual = ToDoubles(scores.GetRow(step));
+            for (int c = 0; c < Classes; c++)
+                Assert.InRange(Math.Abs(actual[c] - expected[c]), 0, 1e-3);
         }
     }
 
@@ -87,29 +112,31 @@ public class FrameScoresTests
         Assert.Throws<ObjectDisposedException>(() => scores.Values.Length);
     }
 
-    private static PaddleOcrRecognizer CreateRecognizer()
+    private static PaddleOcrRecognizer CreateRecognizer(string fixtureName = "FusedCtcScore")
     {
         using Stream fixture = typeof(FrameScoresTests).Assembly.GetManifestResourceStream(
-            "Sdcb.SimdPaddleOCR.UnitTests.Fixtures.FusedCtcScore.onnx.gz")!;
+            $"Sdcb.SimdPaddleOCR.UnitTests.Fixtures.{fixtureName}.onnx.gz")!;
         using var onnx = new GZipStream(fixture, CompressionMode.Decompress);
         string dictionary = string.Join("\n", Enumerable.Repeat("A", Classes - 2));
         return new PaddleOcrRecognizer(onnx, Encoding.UTF8.GetBytes(dictionary),
             new PaddleOcrRecognizerOptions { TargetWidth = Width, AdaptiveWidth = false, Backend = OcrBackend.Cpu });
     }
 
-    private static double[] ExpectedProbabilities(int shift, int x, int y)
+    private static double[] ExpectedProbabilities(int shift, int x, int y) => Softmax(ExpectedLogits(shift, x, y));
+
+    private static double[] ExpectedLogits(int shift, int x, int y)
     {
         double[] logits = Enumerable.Repeat((double)shift, Classes).ToArray();
         logits[0] = shift + 4 - 4 * x;
         logits[1] = shift + 3 + 4 * x + y;
-        return Softmax(logits);
+        return logits;
     }
 
-    private static double[] ToProbabilities(ReadOnlySpan<float> row, PaddleOcrFrameScoreKind kind)
+    private static double[] ToDoubles(ReadOnlySpan<float> row)
     {
         double[] values = new double[row.Length];
         for (int i = 0; i < row.Length; i++) values[i] = row[i];
-        return kind == PaddleOcrFrameScoreKind.Logits ? Softmax(values) : values;
+        return values;
     }
 
     private static double[] Softmax(double[] logits)

@@ -249,15 +249,12 @@ public sealed class PaddleOcrRecognizer : IDisposable
         }
     }
 
-    /// <summary>
-    /// Recognizes one text-line crop and returns the raw per-time-step class scores instead of a
-    /// decoded line, for callers that run their own CTC decoding. The crop is preprocessed exactly as
-    /// <see cref="Recognize(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat, PaddleOcrRunOptions)"/>
-    /// does; the graph runs to its logits (or to its softmax output when it has no logits plane), so
-    /// the greedy argmax of every row is the class the fused path decodes. No character filter and no
-    /// right-to-left reordering apply: the scores are in visual order over every class.
-    /// </summary>
-    /// <returns>The scores in a pooled buffer; dispose the result when done.</returns>
+    /// <summary>Recognizes one text-line crop and returns its raw per-time-step class scores instead of decoded text,
+    /// for callers that run their own CTC decoding.</summary>
+    /// <remarks>Preprocessing is that of Recognize, and so is the greedy argmax of every row. No character filter or
+    /// right-to-left reordering applies: the scores cover every class, in visual order.</remarks>
+    /// <returns>A copy of <c>TimeSteps * ClassCount * sizeof(float)</c> bytes that may be pooled; dispose it when done.
+    /// Its <see cref="PaddleOcrFrameScores.Kind"/> says whether the values are known logits.</returns>
     public PaddleOcrFrameScores RecognizeFrameScores(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
         int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
     {
@@ -284,7 +281,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
             float[] values = PooledArrays.Rent<float>(dense.Length);
             dense.CopyTo(values);
             return new PaddleOcrFrameScores(values, timeSteps, ClassCount, resizedWidth, targetWidth,
-                logits ? PaddleOcrFrameScoreKind.Logits : PaddleOcrFrameScoreKind.Probabilities);
+                logits ? PaddleOcrFrameScoreKind.Logits : PaddleOcrFrameScoreKind.ModelOutput);
         }
         finally
         {

@@ -125,4 +125,8 @@ for (int t = 0; t < scores.TimeSteps; t++)
 }
 ```
 
-`Kind` says whether the values are logits (the usual case; apply a softmax for probabilities) or the model's softmax output. The crop is preprocessed as `Recognize` does, and the greedy argmax of each row is the class `Recognize` decodes; no character filter or right-to-left reordering applies. The scores live in a pooled buffer, so dispose the result.
+The crop is preprocessed as `Recognize` does, and the greedy argmax of each row is the class `Recognize` decodes; no character filter or right-to-left reordering applies.
+
+- `Kind` is `Logits` when the graph ends in a softmax (the usual case): the values are that softmax's input, so apply a softmax for probabilities. Otherwise it is `ModelOutput`: the graph's own output, which the library does not classify. It may be raw logits, so check the model's contract before taking a logarithm or skipping normalization.
+- The result owns a copy of the scores, `TimeSteps × ClassCount × sizeof(float)` bytes. For an 18,710-class model at 80 time steps that is 5,987,200 bytes (about 5.71 MiB) per line. The copy may be pooled, but one this large is allocated on every call, typically on the large object heap, so expect more GC work than with `Recognize`.
+- Dispose the result when done, and do not use `Values` or `GetRow` spans afterwards.

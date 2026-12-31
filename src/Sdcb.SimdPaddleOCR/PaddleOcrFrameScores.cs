@@ -3,22 +3,18 @@ namespace Sdcb.SimdPaddleOCR;
 /// <summary>What the values of a <see cref="PaddleOcrFrameScores"/> are.</summary>
 public enum PaddleOcrFrameScoreKind
 {
-    /// <summary>Pre-softmax logits: the model's last projection, before its final softmax.</summary>
+    /// <summary>Pre-softmax logits: the input of the graph's final softmax.</summary>
     Logits,
 
-    /// <summary>Softmax probabilities: the model's own output, for a model whose graph exposes no logits.</summary>
-    Probabilities,
+    /// <summary>The graph's own output, unclassified: it may be logits, probabilities or anything else.
+    /// Check the model's contract before treating the values as normalized.</summary>
+    ModelOutput,
 }
 
-/// <summary>
-/// The recognizer's raw per-time-step class scores for one text line, from
-/// <see cref="PaddleOcrRecognizer.RecognizeFrameScores"/>: <see cref="TimeSteps"/> rows of
-/// <see cref="ClassCount"/> values, row-major, in the class order of
-/// <see cref="PaddleOcrRecognizer.ClassCount"/> (0 is the CTC blank, 1..N the dictionary
-/// labels, N + 1 the space). For callers that run their own CTC decoding (beam search,
-/// lexicon or language-model rescoring). The values live in a pooled buffer: dispose the
-/// instance when done, and do not keep spans from it afterwards.
-/// </summary>
+/// <summary>Raw per-time-step class scores of one text line, for callers that run their own CTC decoding
+/// (see <see cref="PaddleOcrRecognizer.RecognizeFrameScores"/>).</summary>
+/// <remarks>Owns a copy of <c>TimeSteps * ClassCount * sizeof(float)</c> bytes, which may be pooled; large copies
+/// are allocated per call. Dispose it when done, and do not use its spans afterwards.</remarks>
 public sealed class PaddleOcrFrameScores : IDisposable
 {
     private float[]? _values;
@@ -37,7 +33,8 @@ public sealed class PaddleOcrFrameScores : IDisposable
     /// <summary>CTC time steps (rows).</summary>
     public int TimeSteps { get; }
 
-    /// <summary>Classes per time step (columns), blank and space included.</summary>
+    /// <summary>Classes per time step (columns), ordered as <see cref="PaddleOcrRecognizer.ClassCount"/>:
+    /// 0 is the CTC blank, 1..N the dictionary labels, N + 1 the space.</summary>
     public int ClassCount { get; }
 
     /// <summary>Recognizer content width. See <see cref="PaddleOcrRecognitionResult.ResizedWidth"/>.</summary>
@@ -49,21 +46,21 @@ public sealed class PaddleOcrFrameScores : IDisposable
     /// </summary>
     public int TensorWidth { get; }
 
-    /// <summary>Whether <see cref="Values"/> holds logits or probabilities.</summary>
+    /// <summary>Whether <see cref="Values"/> holds known logits or the unclassified model output.</summary>
     public PaddleOcrFrameScoreKind Kind { get; }
 
-    /// <summary>All scores, <see cref="TimeSteps"/> x <see cref="ClassCount"/>, row-major.</summary>
+    /// <summary>All scores, <see cref="TimeSteps"/> x <see cref="ClassCount"/>, row-major. Invalid after <see cref="Dispose"/>.</summary>
     public ReadOnlySpan<float> Values => (_values ?? throw new ObjectDisposedException(nameof(PaddleOcrFrameScores)))
         .AsSpan(0, TimeSteps * ClassCount);
 
-    /// <summary>The <see cref="ClassCount"/> scores of one time step.</summary>
+    /// <summary>The <see cref="ClassCount"/> scores of one time step. Invalid after <see cref="Dispose"/>.</summary>
     public ReadOnlySpan<float> GetRow(int timeStep)
     {
         if ((uint)timeStep >= (uint)TimeSteps) throw new ArgumentOutOfRangeException(nameof(timeStep));
         return Values.Slice(timeStep * ClassCount, ClassCount);
     }
 
-    /// <summary>Returns the pooled buffer.</summary>
+    /// <summary>Releases the scores; a pooled buffer goes back to its pool and may be reused at once.</summary>
     public void Dispose()
     {
         float[]? values = _values;
