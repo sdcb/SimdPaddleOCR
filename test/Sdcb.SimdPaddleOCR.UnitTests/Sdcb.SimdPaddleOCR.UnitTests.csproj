@@ -37,6 +37,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Fixtures/FusedCtcScore.onnx.gz" />
+    <EmbeddedResource Include="Fixtures/LinearCtcScore.onnx.gz" />
     <EmbeddedResource Include="Fixtures/DocOrientationTiny*.onnx.gz" LogicalName="Fixtures.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Fixtures/MultiOutput.onnx.gz" LogicalName="Fixtures.MultiOutput.onnx.gz" />
     <EmbeddedResource Include="Fixtures/SealTiny.onnx.gz" LogicalName="Fixtures.SealTiny.onnx.gz" />

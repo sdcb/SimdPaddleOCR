@@ -118,3 +118,21 @@ foreach (PaddleOcrLine line in result.Lines)
 ```
 
 字符框由 CTC 对齐估算（字符间空白按中点切），适合做按字覆盖、打码。默认 `false`，不需要就不付这部分开销。
+
+## 原始逐帧分数
+
+`PaddleOcrRecognizer.RecognizeFrameScores` 返回一行文本每个时间步的类别分数，而不是解码后的文本，用于自行实现 CTC 解码（beam search、词典或语言模型重打分）：
+
+```csharp
+using PaddleOcrFrameScores scores = recognizer.RecognizeFrameScores(crop, width, height);
+for (int t = 0; t < scores.TimeSteps; t++)
+{
+    ReadOnlySpan<float> row = scores.GetRow(t);   // ClassCount 个值：0 是 blank，1..N 是字典标签，N + 1 是空格
+}
+```
+
+裁剪图的预处理与 `Recognize` 相同，每行贪心 argmax 得到的类别就是 `Recognize` 解码的类别；不应用字符过滤，也不做从右到左重排。
+
+- 计算图以 softmax 结尾时（通常如此），`Kind` 为 `Logits`：这些值是该 softmax 的输入，需要概率时请自行做 softmax。否则为 `ModelOutput`：即计算图自身的输出，库不判断其含义。它可能是未归一化的 logits，取对数或跳过归一化之前请先确认模型的输出约定。
+- 返回结果持有一份分数副本，大小为 `TimeSteps × ClassCount × sizeof(float)` 字节。以 18,710 类的模型、80 个时间步为例，每行 5,987,200 字节（约 5.71 MiB）。副本可能来自内存池，但这么大的副本每次调用都会重新分配，通常位于大对象堆（LOH），因此 GC 开销会高于 `Recognize`。
+- 用完后请释放（Dispose）结果，之后不要再使用 `Values` 或 `GetRow` 返回的 span。
