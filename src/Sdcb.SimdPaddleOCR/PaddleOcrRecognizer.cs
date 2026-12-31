@@ -32,6 +32,8 @@ public sealed class PaddleOcrRecognizer : IDisposable
     private volatile bool _gpuRecAlive = true;
     internal bool GpuRecAlive => _gpuRecAlive;
     private int _pooledCount;
+    /// <summary>Tests: idle sessions in the pool.</summary>
+    internal int PooledSessions => Volatile.Read(ref _pooledCount);
     private bool _disposed;
 
     public PaddleOcrRecognizer(Model model, ReadOnlySpan<byte> dictionaryUtf8, PaddleOcrRecognizerOptions? options = null)
@@ -205,18 +207,19 @@ public sealed class PaddleOcrRecognizer : IDisposable
         if (profile) PipelineProfiler.Add(PipelineProfiler.RecCacheGet, t);
         t = profile ? PipelineProfiler.Now() : 0;
         IOcrSession session = RentSession(1, targetWidth);
-        // Rented sessions may carry a boosted budget from a previous pooled
-        // call; always rebind so the compiled default is the fallback.
-        session.IntraOpThreads = intraOpThreads;
-        if (profile) PipelineProfiler.Add(PipelineProfiler.RecRent, t);
-        t = profile ? PipelineProfiler.Now() : 0;
-        session.Reshape([1, 3, 48, targetWidth]);
-        if (profile) PipelineProfiler.Add(PipelineProfiler.RecReshape, t);
-        t = profile ? PipelineProfiler.Now() : 0;
-        Span<float> inputSpan = session.InputData;
-        if (profile) PipelineProfiler.Add(PipelineProfiler.RecPool, t);
         try
         {
+            // Rented sessions may carry a boosted budget from a previous pooled
+            // call; always rebind so the compiled default is the fallback.
+            session.IntraOpThreads = intraOpThreads;
+            if (profile) PipelineProfiler.Add(PipelineProfiler.RecRent, t);
+            t = profile ? PipelineProfiler.Now() : 0;
+            // inside the try: a session owns native memory, so it must go back even when this throws
+            session.Reshape([1, 3, 48, targetWidth]);
+            if (profile) PipelineProfiler.Add(PipelineProfiler.RecReshape, t);
+            t = profile ? PipelineProfiler.Now() : 0;
+            Span<float> inputSpan = session.InputData;
+            if (profile) PipelineProfiler.Add(PipelineProfiler.RecPool, t);
             // Reuse the request's resize scratch; safe because this request is
             // exclusively held for the duration of the call.
             long started = profile ? PipelineProfiler.Now() : 0;
@@ -269,11 +272,11 @@ public sealed class PaddleOcrRecognizer : IDisposable
             throw new InvalidOperationException("Source image exceeds MaxImagePixels.");
         int targetWidth = SelectTargetWidth(sourceWidth, sourceHeight);
         IOcrSession session = RentSession(1, targetWidth);
-        session.IntraOpThreads = _compiled.IntraOpThreads;
-        session.Reshape([1, 3, 48, targetWidth]);
-        Span<float> input = session.InputData;
         try
         {
+            session.IntraOpThreads = _compiled.IntraOpThreads;
+            session.Reshape([1, 3, 48, targetWidth]);
+            Span<float> input = session.InputData;
             int resizedWidth = PPOCRPreprocess.Rec(source, sourceWidth, sourceHeight, sourceStride,
                 targetWidth, input, session.InputIsNhwc, format);
             ReadOnlySpan<float> dense = session.RunInternalSkipFinalSoftmax(input, out bool logits);
@@ -364,18 +367,19 @@ public sealed class PaddleOcrRecognizer : IDisposable
         bool profile = PipelineProfiler.Enabled;
         long t = profile ? PipelineProfiler.Now() : 0;
         IOcrSession session = RentSession(n, targetWidth);
-        session.IntraOpThreads = intraOpThreads;
-        if (profile) PipelineProfiler.Add(PipelineProfiler.RecRent, t);
-        t = profile ? PipelineProfiler.Now() : 0;
-        session.Reshape([n, 3, 48, targetWidth]);
-        if (profile) PipelineProfiler.Add(PipelineProfiler.RecReshape, t);
-        t = profile ? PipelineProfiler.Now() : 0;
-        int sampleLength = checked(3 * 48 * targetWidth);
-        Span<float> input = session.InputData;
-        int[] resizedWidths = PooledArrays.Rent<int>(n);
-        if (profile) PipelineProfiler.Add(PipelineProfiler.RecPool, t);
+        int[] resizedWidths = [];
         try
         {
+            session.IntraOpThreads = intraOpThreads;
+            if (profile) PipelineProfiler.Add(PipelineProfiler.RecRent, t);
+            t = profile ? PipelineProfiler.Now() : 0;
+            session.Reshape([n, 3, 48, targetWidth]);
+            if (profile) PipelineProfiler.Add(PipelineProfiler.RecReshape, t);
+            t = profile ? PipelineProfiler.Now() : 0;
+            int sampleLength = checked(3 * 48 * targetWidth);
+            Span<float> input = session.InputData;
+            resizedWidths = PooledArrays.Rent<int>(n);
+            if (profile) PipelineProfiler.Add(PipelineProfiler.RecPool, t);
             long started = profile ? PipelineProfiler.Now() : 0;
             for (int k = 0; k < n; k++)
             {
@@ -795,6 +799,12 @@ public sealed class PaddleOcrRecognizer : IDisposable
         public float Score;
     }
 
+    /// <summary>
+    /// Widest adaptive tensor (a crop about 2700 times as wide as high). Far past any text line; the
+    /// graph's arena already takes about 1 GB there and its size overflows not much further on.
+    /// </summary>
+    internal const int MaxAdaptiveWidth = 131_072;
+
     private int SelectTargetWidth(int sourceWidth, int sourceHeight)
     {
         if (!_options.AdaptiveWidth) return _options.TargetWidth;
@@ -806,7 +816,10 @@ public sealed class PaddleOcrRecognizer : IDisposable
         // compressed into a fixed input tensor.
         long bucket = ((scaled + 31) / 32) * 32;
         bucket = Math.Max(bucket, 32L);
-        return checked((int)bucket);
+        if (bucket > MaxAdaptiveWidth)
+            throw new InvalidOperationException(
+                $"Text line crop {sourceWidth}x{sourceHeight} is too wide for its height to recognize (tensor width {bucket}, limit {MaxAdaptiveWidth}).");
+        return (int)bucket;
     }
 
     public void Dispose()

@@ -24,6 +24,8 @@ public sealed class PaddleOcrDetector : IDisposable
     private readonly int _postprocessPixels;
     private readonly bool _ownsModel;
     private int _pooledCount;
+    /// <summary>Tests: idle sessions in the pool.</summary>
+    internal int PooledSessions => Volatile.Read(ref _pooledCount);
     private bool _disposed;
 
     public PaddleOcrDetector(Model model, PaddleOcrDetectorOptions? options = null, int intraOpThreads = 1)
@@ -147,11 +149,13 @@ public sealed class PaddleOcrDetector : IDisposable
         {
             (int Width, int Height, float WidthRatio, float HeightRatio) size = PPOCRPreprocess.ComputeDetSize(sourceWidth, sourceHeight, _options.LimitSideLength, _options.MinSideLength);
             IOcrSession session = RentSession();
-            DbPostprocess.Workspace postprocess = RentPostprocess();
-            session.Reshape([1, 3, size.Height, size.Width]);
-            Span<float> inputSpan = session.InputData;
+            DbPostprocess.Workspace? postprocess = null;
             try
             {
+                postprocess = RentPostprocess();
+                // inside the try: a session owns native memory, so it must go back even when this throws
+                session.Reshape([1, 3, size.Height, size.Width]);
+                Span<float> inputSpan = session.InputData;
                 long started = s_profileEnabled ? Stopwatch.GetTimestamp() : 0;
                 long pipelineStarted = pipelineProfile ? PipelineProfiler.Now() : 0;
                 PPOCRPreprocess.Det(source, sourceWidth, sourceHeight, sourceStride,
@@ -182,7 +186,7 @@ public sealed class PaddleOcrDetector : IDisposable
             finally
             {
                 ReturnSession(session);
-                ReturnPostprocess(postprocess);
+                if (postprocess is not null) ReturnPostprocess(postprocess);
             }
         }
         finally
