@@ -180,12 +180,15 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
             return;
         }
         if (inputShape.SequenceEqual(_shape) && _input.Length != 0) return;
-        _shape = inputShape.ToArray();
+        int[] shape = inputShape.ToArray();
+        _shape = [];   // until the input buffer fits: a retry of a failed shape must not return early above
         long volume = 1;
-        foreach (int d in _shape) volume = checked(volume * d);
-        _volume = checked((int)volume);
+        foreach (int d in shape) volume = checked(volume * d);
+        int inputFloats = checked((int)volume);
+        if (_input.Length < inputFloats) _input = new float[inputFloats];
+        _volume = inputFloats;
         _highWater = Math.Max(_highWater, _volume);
-        if (_input.Length < _volume) _input = new float[_volume];
+        _shape = shape;
         Warm([_shape], PlanForCtcProjection && _compiled.Ctc is not null ? Kind.Ctc : Kind.Full);
     }
 
@@ -757,7 +760,8 @@ internal sealed class GpuOcrSession : IOcrSession, IBatchedCtcSession
             var cpu = new CpuOcrSession(_compiled) { PlanForCtcProjection = PlanForCtcProjection, IntraOpThreads = _threads };
             if (_shape.Length != 0)
             {
-                cpu.Reshape(_shape);
+                try { cpu.Reshape(_shape); }
+                catch { cpu.Dispose(); throw; }   // it owns native memory and nobody else has it yet
                 _input.AsSpan(0, _volume).CopyTo(cpu.InputData);
             }
             ReleaseExecs();

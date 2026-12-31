@@ -44,6 +44,9 @@ internal sealed class CpuOcrSession : IOcrSession
         }
     }
 
+    /// <summary>Tests: see <see cref="CpuSession.GrowFault"/>.</summary>
+    internal Action<long>? GrowFault { get => _session.GrowFault; set => _session.GrowFault = value; }
+
     public Span<float> InputData => _session.Input;
     public bool InputIsNhwc => _compiled.InputIsNhwc;
     public int IntraOpThreads { get => _threads; set => _threads = MathCompat.Clamp(value, 1, 16); }
@@ -56,12 +59,16 @@ internal sealed class CpuOcrSession : IOcrSession
     {
         if (_disposed) throw new ObjectDisposedException(nameof(CpuOcrSession));
         if (inputShape.SequenceEqual(_shape) && _session.Input.Length != 0) return;
-        _shape = inputShape.ToArray();
-        Kind kind = PlanForCtcProjection && _compiled.ResolveHead(_shape) is not null ? Kind.Ctc : Kind.Full;
-        _session.Reshape(_shape, Variant(kind));   // compiles that plan and sizes the arena once
-        _highWater = Math.Max(_highWater, _session.Input.Length);
+        int[] shape = inputShape.ToArray();
+        // no shape until everything below succeeded: a retry of a failed shape must not take the
+        // early return above and hand out the previous shape's buffer
+        _shape = [];
         Array.Clear(_outShapes, 0, _outShapes.Length);
+        Kind kind = PlanForCtcProjection && _compiled.ResolveHead(shape) is not null ? Kind.Ctc : Kind.Full;
+        _session.Reshape(shape, Variant(kind));   // compiles that plan and sizes the arena once
+        _highWater = Math.Max(_highWater, _session.Input.Length);
         Bind(kind);
+        _shape = shape;
     }
 
     public ReadOnlySpan<float> RunInternal(ReadOnlySpan<float> input) => Run(Kind.Full, input, 0);
