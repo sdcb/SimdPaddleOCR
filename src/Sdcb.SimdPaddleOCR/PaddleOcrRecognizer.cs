@@ -68,7 +68,7 @@ public sealed class PaddleOcrRecognizer : IDisposable
 
     private PaddleOcrRecognizer(Model model, ReadOnlySpan<byte> dictionaryUtf8,
         PaddleOcrRecognizerOptions? options, bool ownsModel)
-        : this(model, dictionaryUtf8, options, ownsModel, intraOpThreads: 0)
+        : this(model, dictionaryUtf8, options, ownsModel, intraOpThreads: options?.IntraOpThreads ?? 0)
     {
     }
 
@@ -82,9 +82,11 @@ public sealed class PaddleOcrRecognizer : IDisposable
             _options = options ?? new PaddleOcrRecognizerOptions();
             _backend = new(_options.Backend);
             if (_options.MaxPooledSessions < 0) throw new ArgumentOutOfRangeException(nameof(options));
-            // Not a public knob: leftover cores after LineWorkerCount, cap 4.
-            // Standalone Recognizer (intraOpThreads 0) assumes one in-flight
-            // session. CLS stays intra-op 1; the graph is too small to shard.
+            if (_options.IntraOpThreads is < 0 or > Parallelism.MaxIntraOpThreads)
+                throw new ArgumentOutOfRangeException(nameof(options), "IntraOpThreads must be 0 (auto) or 1 to 16.");
+            // PaddleOcrAll passes the leftover cores after LineWorkerCount; a standalone
+            // Recognizer passes its option, where 0 assumes one in-flight session.
+            // CLS stays intra-op 1; the graph is too small to shard.
             int intraOp = intraOpThreads > 0
                 ? MathCompat.Clamp(intraOpThreads, 1, 16)
                 : Parallelism.ResolveRecognizerIntraOp(1);
