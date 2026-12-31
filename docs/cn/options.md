@@ -136,3 +136,13 @@ for (int t = 0; t < scores.TimeSteps; t++)
 - 计算图以 softmax 结尾时（通常如此），`Kind` 为 `Logits`：这些值是该 softmax 的输入，需要概率时请自行做 softmax。否则为 `ModelOutput`：即计算图自身的输出，库不判断其含义。它可能是未归一化的 logits，取对数或跳过归一化之前请先确认模型的输出约定。
 - 返回结果持有一份分数副本，大小为 `TimeSteps × ClassCount × sizeof(float)` 字节。以 18,710 类的模型、80 个时间步为例，每行 5,987,200 字节（约 5.71 MiB）。副本可能来自内存池，但这么大的副本每次调用都会重新分配，通常位于大对象堆（LOH），因此 GC 开销会高于 `Recognize`。
 - 用完后请释放（Dispose）结果，之后不要再使用 `Values` 或 `GetRow` 返回的 span。
+- 识别大量文本行时，可以传入一个缓冲区重复使用。缓冲区不够大时会自动换成更大的数组；每次调用都会覆盖上一次的分数，因此每个线程要用各自的缓冲区：
+
+```csharp
+float[]? buffer = null;
+foreach (var (crop, width, height) in crops)
+{
+    using PaddleOcrFrameScores scores = recognizer.RecognizeFrameScores(crop, width, height, ref buffer);
+    // 在下一次调用之前完成解码
+}
+```

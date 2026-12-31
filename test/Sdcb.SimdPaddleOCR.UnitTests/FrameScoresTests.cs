@@ -91,6 +91,32 @@ public class FrameScoresTests
     }
 
     [Fact]
+    public void CallerBufferIsGrownOnceAndReused()
+    {
+        using var recognizer = CreateRecognizer();
+        byte[] first = Crop([1, 1, 0, 1, 1, 0, 1, 1], 0), second = Crop([1, 0, 1, 1, 1, 0, 0, 1], 0);
+        float[]? buffer = new float[1];
+
+        PaddleOcrFrameScores a = recognizer.RecognizeFrameScores(first, Width, Height, ref buffer);
+        float[] grown = buffer!;
+        Assert.Equal(Steps * Classes, grown.Length);
+        using (PaddleOcrFrameScores own = recognizer.RecognizeFrameScores(first, Width, Height))
+            Assert.Equal(own.Values.ToArray(), a.Values.ToArray());
+        a.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => a.Values.Length);
+
+        // a larger buffer than needed is kept, and only the scores are exposed
+        buffer = new float[Steps * Classes + 100];
+        float[] larger = buffer;
+        using PaddleOcrFrameScores b = recognizer.RecognizeFrameScores(second, Width, Height, ref buffer);
+        Assert.Same(larger, buffer);
+        Assert.Equal(Steps * Classes, b.Values.Length);
+        Assert.True(b.Values.Overlaps(larger));
+        using (PaddleOcrFrameScores own = recognizer.RecognizeFrameScores(second, Width, Height))
+            Assert.Equal(own.Values.ToArray(), b.Values.ToArray());
+    }
+
+    [Fact]
     public void RowOutsideTheTimeStepsThrows()
     {
         using var recognizer = CreateRecognizer();

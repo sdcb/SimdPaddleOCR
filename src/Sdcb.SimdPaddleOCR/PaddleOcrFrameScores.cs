@@ -12,17 +12,20 @@ public enum PaddleOcrFrameScoreKind
 }
 
 /// <summary>Raw per-time-step class scores of one text line, for callers that run their own CTC decoding
-/// (see <see cref="PaddleOcrRecognizer.RecognizeFrameScores"/>).</summary>
+/// (see <see cref="PaddleOcrRecognizer.RecognizeFrameScores(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat)"/>).</summary>
 /// <remarks>Owns a copy of <c>TimeSteps * ClassCount * sizeof(float)</c> bytes, which may be pooled; large copies
-/// are allocated per call. Dispose it when done, and do not use its spans afterwards.</remarks>
+/// are allocated per call. Dispose it when done, and do not use its spans afterwards. The overload that takes a buffer
+/// returns a view of the caller's array instead.</remarks>
 public sealed class PaddleOcrFrameScores : IDisposable
 {
     private float[]? _values;
+    private readonly bool _ownsValues;
 
     internal PaddleOcrFrameScores(float[] values, int timeSteps, int classCount,
-        int resizedWidth, int tensorWidth, PaddleOcrFrameScoreKind kind)
+        int resizedWidth, int tensorWidth, PaddleOcrFrameScoreKind kind, bool ownsValues)
     {
         _values = values;
+        _ownsValues = ownsValues;
         TimeSteps = timeSteps;
         ClassCount = classCount;
         ResizedWidth = resizedWidth;
@@ -65,6 +68,6 @@ public sealed class PaddleOcrFrameScores : IDisposable
     {
         float[]? values = _values;
         _values = null;
-        PooledArrays.Return(values);
+        if (_ownsValues) PooledArrays.Return(values);
     }
 }

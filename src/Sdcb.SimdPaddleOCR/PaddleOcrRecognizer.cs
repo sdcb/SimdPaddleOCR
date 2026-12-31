@@ -266,6 +266,23 @@ public sealed class PaddleOcrRecognizer : IDisposable
     public PaddleOcrFrameScores RecognizeFrameScores(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
         int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
     {
+        float[]? none = null;
+        return RecognizeFrameScores(source, sourceWidth, sourceHeight, sourceStride, format, ref none, callerBuffer: false);
+    }
+
+    /// <summary>Same as <see cref="RecognizeFrameScores(ReadOnlySpan{byte}, int, int, int, ImagePixelFormat)"/>, but the
+    /// scores go into <paramref name="buffer"/>, so that a loop over many lines does not allocate a matrix per line.</summary>
+    /// <param name="buffer">Receives the scores; replaced by a larger array when null or too small. Keep passing the same
+    /// variable, one per thread.</param>
+    /// <returns>A view of <paramref name="buffer"/>: the next call that gets the same buffer overwrites it. Disposing it
+    /// leaves the buffer to the caller.</returns>
+    public PaddleOcrFrameScores RecognizeFrameScores(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
+        ref float[]? buffer, int sourceStride = 0, ImagePixelFormat format = ImagePixelFormat.Bgr24)
+        => RecognizeFrameScores(source, sourceWidth, sourceHeight, sourceStride, format, ref buffer, callerBuffer: true);
+
+    private PaddleOcrFrameScores RecognizeFrameScores(ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight,
+        int sourceStride, ImagePixelFormat format, ref float[]? buffer, bool callerBuffer)
+    {
         if (_disposed) throw new ObjectDisposedException(nameof(PaddleOcrRecognizer));
         sourceStride = ImagePixels.ResolveStride(sourceWidth, sourceStride, format);
         if ((long)sourceWidth * sourceHeight > _options.MaxImagePixels)
@@ -286,10 +303,13 @@ public sealed class PaddleOcrRecognizer : IDisposable
             int timeSteps = shape[1];
             if (dense.Length != checked(timeSteps * ClassCount))
                 throw new InvalidDataException("Recognizer output size mismatch.");
-            float[] values = PooledArrays.Rent<float>(dense.Length);
+            float[] values;
+            if (!callerBuffer) values = PooledArrays.Rent<float>(dense.Length);
+            else if (buffer is not null && buffer.Length >= dense.Length) values = buffer;
+            else buffer = values = new float[dense.Length];
             dense.CopyTo(values);
             return new PaddleOcrFrameScores(values, timeSteps, ClassCount, resizedWidth, targetWidth,
-                logits ? PaddleOcrFrameScoreKind.Logits : PaddleOcrFrameScoreKind.ModelOutput);
+                logits ? PaddleOcrFrameScoreKind.Logits : PaddleOcrFrameScoreKind.ModelOutput, ownsValues: !callerBuffer);
         }
         finally
         {
