@@ -74,6 +74,20 @@ using var ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default, options);
 
 多张图片可共享同一实例，由调用端限制图片并发，例如 `ParallelOptions.MaxDegreeOfParallelism = 2`。图片并发与文本行 `LineWorkerCount` 是不同维度。降低每次调用的线程数可能降低进程 CPU，也可能降低吞吐或增加单张延迟；应在相同模型、图片尺寸和方向分类选项下预热后比较，分别观察批量吞吐与单张延迟。上例的 `4/6` 只是测试起点，不是所有设备的最优参数。
 
+### 单独使用识别器时的线程数
+
+单独使用 `PaddleOcrRecognizer` 时，`PaddleOcrRecognizerOptions.IntraOpThreads` 设置每次调用的 CPU 算子线程数。默认 `0`，使用全部逻辑处理器，最多 8；显式值允许 `1..16`。设为 `1` 时模型图在调用线程上执行，同时识别多少行、用什么线程优先级都由调用端决定：
+
+```csharp
+using var recognizer = new PaddleOcrRecognizer(model, dictionary, new PaddleOcrRecognizerOptions
+{
+    Backend = OcrBackend.Cpu,
+    IntraOpThreads = 1
+});
+```
+
+`PaddleOcrAll` 忽略此选项，按行 worker 数（`LineWorkerCount`）分配核心。
+
 ## 字符白名单 / 黑名单
 
 事先知道只会出现某一类字符（单号、金额、电话、车牌、序列号）时，可以只允许输出指定的字符。v6 字典很大，形状相近的字符会互相混淆（口 / O / 0、丨 / l / 1 / I、全角和半角标点），白名单能直接排除这类错误：

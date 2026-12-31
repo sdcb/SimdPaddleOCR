@@ -74,6 +74,20 @@ using var ocr = PaddleOcrAll.Load(ChineseV6TinyModels.Default, options);
 
 Multiple images can share one instance, with image concurrency limited by the caller, e.g. `ParallelOptions.MaxDegreeOfParallelism = 2`. Image concurrency and the per-line `LineWorkerCount` are separate dimensions. Fewer threads per call may lower process CPU usage, but may also lower throughput or raise per-image latency; compare after warmup with the same models, image sizes and orientation options, measuring batch throughput and per-image latency separately. The `4/6` above is a starting point for testing, not the best setting for every device.
 
+### Threads of a standalone recognizer
+
+`PaddleOcrRecognizerOptions.IntraOpThreads` sets the CPU operator threads per call of a `PaddleOcrRecognizer` used on its own. `0` (default) uses every logical processor up to 8; explicit values allow `1..16`. With `1` the graph runs on the calling thread, so the caller decides how many lines run at once and at which thread priority:
+
+```csharp
+using var recognizer = new PaddleOcrRecognizer(model, dictionary, new PaddleOcrRecognizerOptions
+{
+    Backend = OcrBackend.Cpu,
+    IntraOpThreads = 1
+});
+```
+
+`PaddleOcrAll` ignores this option and splits the cores over its line workers (`LineWorkerCount`).
+
 ## Character white list / black list
 
 When you know which characters can appear (order numbers, amounts, phone numbers, plates, serial numbers), restrict the output to them. The v6 dictionary is large and look-alike characters get confused (口 / O / 0, 丨 / l / 1 / I, full-width and half-width punctuation); a white list rules these errors out:

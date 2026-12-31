@@ -109,6 +109,13 @@ public sealed class PaddleOcrRecognizerOptions
     /// <summary>Uses OpenVINO-style 32-pixel width buckets without a 320-pixel cap.</summary>
     public bool AdaptiveWidth { get; init; } = true;
     public long MaxImagePixels { get; init; } = 40_000_000;
+    /// <summary>
+    /// CPU operator threads per call of a standalone <see cref="PaddleOcrRecognizer"/>; 0 (default) uses every logical
+    /// processor up to 8, otherwise 1 to 16. With 1 the graph runs on the calling thread, so the caller controls
+    /// parallelism and thread priority. <see cref="PaddleOcrAll"/> ignores it and splits the cores over its line workers
+    /// (<see cref="PaddleOcrOptions.LineWorkerCount"/>).
+    /// </summary>
+    public int IntraOpThreads { get; init; }
     /// <summary>Compute backend for the recognition graph. Default <see cref="OcrBackend.Auto"/>.</summary>
     public OcrBackend Backend { get; init; } = OcrBackend.Auto;
     /// <summary>
